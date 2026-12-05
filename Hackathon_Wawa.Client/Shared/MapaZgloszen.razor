@@ -1,0 +1,126 @@
+@* Mapa stref zagrożeń. Kolor = poziom (P1 czerwony … P4 zielony), linia = status:
+   ciągła – potwierdzone, kreski – niezweryfikowane, kropki – sporne / nieaktualne, szare – zamknięte.
+   Środek strefy ma symbol statusu (?, ludzie, odznaka…), więc pewność widać nie tylko po kolorze.
+   Do tego: punkty pomocy, obiekty krytyczne, Twoje niewysłane zgłoszenia i Twoja pozycja.
+   Rysowanie robi JavaScript (wwwroot/js/tarcza.js, biblioteka Leaflet). *@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<div id="@id" class="mapa" style="height: @Wysokosc" role="region" aria-label="Mapa stref zagrożeń"></div>
+
+@code {
+    [Parameter] public List<ZgloszenieWidok> Zgloszenia { get; set; } = new();
+    [Parameter] public List<ObiektKrytyczny> Obiekty { get; set; } = new();
+    [Parameter] public List<Operacja> Oczekujace { get; set; } = new();
+    [Parameter] public List<Kategoria> Kategorie { get; set; } = new();
+    [Parameter] public Pozycja? Pozycja { get; set; }
+    [Parameter] public bool Podazaj { get; set; }
+    [Parameter] public string Wysokosc { get; set; } = "460px";
+
+    private readonly string id = "mapa-" + Guid.NewGuid().ToString("N");
+    private bool gotowa;
+    private string? wyslanyPodpis;
+    private Pozycja? wyslanaPozycja;
+    private bool wyslanoPozycje;
+
+    // JavaScript można wołać dopiero PO narysowaniu – dlatego OnAfterRenderAsync.
+    // Dane wysyłamy tylko, gdy się zmieniły (pozycja w trakcie marszu zmienia się co sekundę).
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (firstRender)
+            {
+                await JS.InvokeVoidAsync("tarcza.pokazMape", id);
+                gotowa = true;
+            }
+            if (!gotowa) return;
+
+            var podpis = Podpis();
+            if (podpis != wyslanyPodpis)
+            {
+                wyslanyPodpis = podpis;
+                await JS.InvokeVoidAsync("tarcza.ustawDane", id, Strefy(), ObiektyJs(), OczekujaceJs(), false);
+            }
+
+            if (!wyslanoPozycje || Pozycja != wyslanaPozycja)
+            {
+                wyslanoPozycje = true;
+                wyslanaPozycja = Pozycja;
+                object? p = Pozycja is null ? null : new
+                {
+                    lat = Pozycja.Lat,
+                    lng = Pozycja.Lng,
+                    dokladnosc = Pozycja.DokladnoscM,
+                    kierunek = Pozycja.Kierunek,
+                    symulowana = Pozycja.Symulowana
+                };
+                await JS.InvokeVoidAsync("tarcza.ustawPozycje", id, p, Podazaj);
+            }
+        }
+        catch (JSException)
+        {
+            // Brak biblioteki map (np. pierwsze uruchomienie bez internetu) – lista pod mapą dalej działa
+        }
+    }
+
+    private string Podpis() =>
+        string.Join(';', Zgloszenia.Select(w => $"{w.Z.Id}:{w.Z.Status}:{w.Ocena.Poziom}:{w.Ocena.Pewnosc}:{w.Ocena.PromienStrefyM}:{w.Z.DataAktualizacji.Ticks}"))
+        + "|" + string.Join(';', Oczekujace.Select(o => $"{o.Id}:{o.Status}"))
+        + "|" + Obiekty.Count;
+
+    private IEnumerable<object> Strefy() => Zgloszenia.Select(w => new
+    {
+        id = w.Z.Id,
+        lat = w.Z.Lat,
+        lng = w.Z.Lng,
+        promien = w.Ocena.PromienStrefyM,
+        poziom = (int)w.Ocena.Poziom,
+        status = w.Z.Status.ToString(),
+        statusNazwa = w.Z.Status.Nazwa(),
+        pewnosc = w.Ocena.Pewnosc,
+        ikona = w.Kategoria.Ikona,
+        kategoria = w.Kategoria.Nazwa,
+        opis = Skrot(w.Z.Opis),
+        aktualizacja = $"{w.Z.DataAktualizacji.Godzina()} ({w.Z.DataAktualizacji.Temu()})",
+        otwarte = w.Otwarte,
+        pomoc = w.PunktPomocy,
+        przyblizona = w.Z.LokalizacjaPrzyblizona,
+        ostrzezenie = w.Ocena.Ostrzezenie.Nazwa()
+    });
+
+    private IEnumerable<object> ObiektyJs() => Obiekty.Select(o => new
+    {
+        nazwa = o.Nazwa,
+        typ = o.Typ.Nazwa(),
+        ikona = o.Typ.Ikona(),
+        lat = o.Lat,
+        lng = o.Lng
+    });
+
+    private IEnumerable<object> OczekujaceJs() => Oczekujace
+        .Where(o => o.Zgloszenie is not null)
+        .Select(o => new
+        {
+            lat = o.Zgloszenie!.Lat,
+            lng = o.Zgloszenie.Lng,
+            kategoria = Kategorie.FirstOrDefault(k => k.Id == o.Zgloszenie.KategoriaId)?.Nazwa ?? "Zgłoszenie",
+            status = o.Status.Nazwa() + (o.WyslanoSms ? " · wysłano SMS" : "")
+        });
+
+    private static string Skrot(string tekst) => tekst.Length <= 140 ? tekst : tekst[..137] + "…";
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("tarcza.usunMape", id);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException)
+        {
+        }
+    }
+}

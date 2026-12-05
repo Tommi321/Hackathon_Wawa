@@ -1,0 +1,37 @@
+@* Plakietki: poziom (P1–P4), status, rodzaj ostrzeżenia i ryzyko manipulacji.
+   Status zawsze ma ikonę i tekst – pewności nie pokazujemy samym kolorem (rozdz. 2 specyfikacji).
+   Użycie: <Plakietki Poziom="w.Ocena.Poziom" Status="w.Z.Status" Krotko /> *@
+
+@if (Poziom is { } p)
+{
+    <span class="pigulka @p.Klasa()" title="@TytulPoziomu(p)">
+        <span class="kropka" aria-hidden="true"></span>@(Krotko ? p.Krotko() : p.Nazwa())
+    </span>
+}
+@if (Status is { } s)
+{
+    <span class="pigulka-status @s.Klasa()" title="@s.Opis()">
+        <i class="bi @s.Ikona()" aria-hidden="true"></i> @(Krotko ? s.Krotko() : s.Nazwa())
+    </span>
+}
+@if (Ostrzezenie is { } o)
+{
+    <span class="ostrzezenie @o.Klasa()"><i class="bi @o.Ikona()" aria-hidden="true"></i> @o.Nazwa()</span>
+}
+@if (Ryzyko is { } r)
+{
+    <span class="ryzyko @r.Klasa()" title="Ryzyko manipulacji to osobna ocena – nie zmienia priorytetu zdarzenia">
+        <i class="bi bi-incognito" aria-hidden="true"></i> Ryzyko manipulacji: @r.Nazwa()
+    </span>
+}
+
+@code {
+    [Parameter] public PoziomPriorytetu? Poziom { get; set; }
+    [Parameter] public double? Priorytet { get; set; }
+    [Parameter] public StatusZgloszenia? Status { get; set; }
+    [Parameter] public RodzajOstrzezenia? Ostrzezenie { get; set; }
+    [Parameter] public RyzykoManipulacji? Ryzyko { get; set; }
+    [Parameter] public bool Krotko { get; set; }
+
+    private string TytulPoziomu(PoziomPriorytetu p) => Priorytet is { } pr ? $"{p.Nazwa()} · wynik {pr.Liczba()}" : p.Nazwa();
+}

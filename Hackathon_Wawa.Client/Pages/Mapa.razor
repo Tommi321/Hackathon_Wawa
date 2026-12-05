@@ -1,0 +1,350 @@
+@page "/"
+@inject Ocenianie Ocenianie
+@inject KolejkaOfflineService Kolejka
+@inject AlertyService Alerty
+@inject SesjaService Sesja
+@implements IDisposable
+
+<PageTitle>Mapa zagrożeń – Tarcza</PageTitle>
+
+@if (Sesja.Aktualny is not null && !Sesja.MozeZglaszac)
+{
+    <a class="baner-weryfikacji" href="weryfikacja">
+        <i class="bi bi-person-check-fill"></i>
+        <span><strong>Potwierdź tożsamość, żeby zgłaszać i potwierdzać zagrożenia.</strong>
+            Mapę i alerty w pobliżu masz bez tego.</span>
+        <i class="bi bi-chevron-right"></i>
+    </a>
+}
+
+<header class="naglowek-strony">
+    <div>
+        <h1>Mapa zagrożeń w okolicy</h1>
+        <p class="podtytul">
+            Zgłoszenia mieszkańców sprawdzane przez innych i przez moderatorów. Omijaj zaznaczone strefy.
+            Kolor to poziom zagrożenia, a symbol i linia pokazują, na ile informacja jest pewna.
+        </p>
+    </div>
+    <div class="naglowek-akcje">
+        <button type="button" class="btn-t-jasny" @onclick="PrzelaczGps" aria-pressed="@Alerty.GpsWlaczony">
+            <i class="bi @(Alerty.GpsWlaczony ? "bi-geo-alt-fill" : "bi-geo-alt")"></i>
+            @(Alerty.GpsWlaczony ? "Alerty w pobliżu: włączone" : "Włącz alerty w pobliżu")
+        </button>
+        <a href="zglos" class="btn-t btn-t-alarm"><i class="bi bi-megaphone-fill"></i> Zgłoś zagrożenie</a>
+    </div>
+</header>
+
+@if (Alerty.BladGps is { } blad)
+{
+    <p class="komunikat-gps"><i class="bi bi-exclamation-circle"></i> @blad</p>
+}
+else if (Alerty.GpsWlaczony || Alerty.SpacerTrwa)
+{
+    <p class="komunikat-gps ok">
+        <i class="bi bi-shield-lock"></i>
+        @if (Alerty.SpacerTrwa)
+        {
+            <span>Demo: symulujemy spacer w stronę zagrożenia – obserwuj alert u góry ekranu.</span>
+        }
+        else
+        {
+            <span>Twoja lokalizacja zostaje w telefonie – alerty liczymy lokalnie, także bez internetu.</span>
+        }
+    </p>
+}
+
+@if (wszystkie is null)
+{
+    <Ladowanie />
+}
+else
+{
+    <div class="aktualnosc" role="status">
+        <span>
+            <i class="bi bi-clock-history"></i>
+            @if (Ocenianie.DaneZ is { } z)
+            {
+                <span>Dane z <strong>@z.Godzina()</strong> (@z.Temu())</span>
+            }
+            else
+            {
+                <span>Dane jeszcze nie były synchronizowane</span>
+            }
+            · @aktywne.Count aktywnych zdarzeń
+        </span>
+        <span class="aktualnosc-uwaga"><i class="bi bi-info-circle"></i> Brak zgłoszeń w okolicy ≠ bezpiecznie</span>
+        <button type="button" class="btn-t-jasny btn-t-maly" @onclick="Odswiez" disabled="@(!Kolejka.Online || odswiezam)">
+            <i class="bi bi-arrow-clockwise"></i> Odśwież
+        </button>
+    </div>
+
+    @* FILTRY: poziomy i kategorie *@
+    <section class="filtry-mapy" aria-label="Filtry">
+        <div class="filtry-grupa">
+            @foreach (var p in Enum.GetValues<PoziomPriorytetu>())
+            {
+                <button type="button" class="chip @p.Klasa() @(poziomy.Contains(p) ? "wlaczony" : "")" aria-pressed="@poziomy.Contains(p)"
+                        @onclick="() => Przelacz(poziomy, p)">
+                    <span class="kropka" aria-hidden="true"></span> @p.Nazwa()
+                    <span class="chip-liczba">@aktywne.Count(w => w.Ocena.Poziom == p && !w.PunktPomocy)</span>
+                </button>
+            }
+        </div>
+        <div class="filtry-grupa">
+            @foreach (var k in kategorie)
+            {
+                <button type="button" class="chip @(wybraneKategorie.Contains(k.Id) ? "wlaczony" : "")" aria-pressed="@wybraneKategorie.Contains(k.Id)"
+                        @onclick="() => Przelacz(wybraneKategorie, k.Id)">
+                    <i class="bi @k.Ikona" aria-hidden="true"></i> @k.Nazwa
+                </button>
+            }
+            @if (wybraneKategorie.Count > 0 || poziomy.Count > 0)
+            {
+                <button type="button" class="chip chip-wyczysc" @onclick="Wyczysc"><i class="bi bi-x"></i> Wyczyść filtry</button>
+            }
+        </div>
+        <label class="filtry-zamkniete">
+            <input type="checkbox" class="form-check-input" @bind="pokazZamkniete" /> Pokaż też rozwiązane i fałszywe
+        </label>
+    </section>
+
+    @* GŁÓWNY ELEMENT: mapa + legenda *@
+    <section class="mapa-hero">
+        <MapaZgloszen Zgloszenia="widoczne" Obiekty="obiekty" Oczekujace="Kolejka.OczekujaceZgloszenia" Kategorie="kategorie"
+                      Pozycja="Alerty.Pozycja" Podazaj="Alerty.SpacerTrwa" Wysokosc="540px" />
+
+        <details class="legenda" open>
+            <summary class="legenda-tytul">Legenda</summary>
+            @foreach (var p in Enum.GetValues<PoziomPriorytetu>())
+            {
+                <div class="legenda-wiersz @p.Klasa()">
+                    <span class="kropka"></span>
+                    <span class="legenda-nazwa">@p.Nazwa()</span>
+                </div>
+            }
+            <div class="legenda-linie">
+                <div><span class="linia linia-ciagla"></span><i class="bi bi-people-fill"></i> potwierdzone / zweryfikowane</div>
+                <div><span class="linia linia-kreski"></span><i class="bi bi-question-lg"></i> niezweryfikowane</div>
+                <div><span class="linia linia-kropki"></span><i class="bi bi-exclamation-lg"></i> sporne</div>
+                <div><span class="linia linia-rzadkie"></span><i class="bi bi-clock-history"></i> nieaktualne</div>
+            </div>
+            <div class="legenda-dol">
+                <span><span class="znacznik-pomocy maly"><i class="bi bi-life-preserver"></i></span> punkt pomocy</span>
+                <span><span class="znacznik-obiektu maly"><i class="bi bi-hospital"></i></span> obiekt krytyczny</span>
+                <span><span class="znacznik-oczekujacy maly"><i class="bi bi-cloud-arrow-up"></i></span> Twoje – czeka na wysłanie</span>
+            </div>
+        </details>
+    </section>
+
+    <div class="row g-4 mt-1">
+        <div class="col-lg-7">
+            <section class="panel h-100">
+                <div class="panel-naglowek">
+                    <h2>@(Alerty.Pozycja is null ? "Najważniejsze teraz" : "Najbliżej Ciebie")</h2>
+                    <span class="cichy">@lista.Count z @aktywne.Count(w => !w.PunktPomocy)</span>
+                </div>
+
+                @if (lista.Count == 0)
+                {
+                    <p class="cichy">
+                        Nic nie pasuje do filtrów. Pamiętaj: brak zgłoszeń nie znaczy, że jest bezpiecznie.
+                    </p>
+                }
+
+                <ul class="lista-zgloszen">
+                    @foreach (var w in lista.Take(10))
+                    {
+                        <li @key="w.Z.Id">
+                            <a href="zgloszenia/@w.Z.Id" class="wiersz-zgloszenia @(w.Otwarte ? "" : "zamkniete")">
+                                <span class="ikona-kategorii @w.Ocena.Poziom.Klasa()"><i class="bi @w.Kategoria.Ikona"></i></span>
+                                <span class="wiersz-tresc">
+                                    <span class="wiersz-tytul">@w.Kategoria.Nazwa</span>
+                                    <span class="wiersz-meta">
+                                        @if (Odleglosc(w) is { } odl)
+                                        {
+                                            <strong>@(odl <= 0 ? "jesteś w strefie" : odl.Metry())</strong>
+                                            <span> · </span>
+                                        }
+                                        @(w.Z.Adres ?? (w.Z.LokalizacjaPrzyblizona ? "lokalizacja przybliżona" : Skrot(w.Z.Opis)))
+                                        · aktualizacja @w.Z.DataAktualizacji.Temu()
+                                    </span>
+                                    <span class="wiersz-plakietki">
+                                        <Plakietki Status="w.Z.Status" Krotko="true" />
+                                        <Plakietki Ostrzezenie="w.Ocena.Ostrzezenie" />
+                                    </span>
+                                </span>
+                                <span class="wiersz-prawa">
+                                    <Plakietki Poziom="w.Ocena.Poziom" Priorytet="w.Ocena.Priorytet" Krotko="true" />
+                                    <PasekPewnosci Wartosc="w.Ocena.Pewnosc" Tymczasowa="w.Ocena.Tymczasowa" />
+                                </span>
+                            </a>
+                        </li>
+                    }
+                </ul>
+            </section>
+        </div>
+
+        <div class="col-lg-5">
+            <section class="panel mb-4">
+                <h2><i class="bi bi-life-preserver"></i> Punkty pomocy</h2>
+                @if (pomoc.Count == 0)
+                {
+                    <p class="cichy mb-0">Brak zgłoszonych punktów pomocy.</p>
+                }
+                <ul class="lista-zgloszen">
+                    @foreach (var w in pomoc)
+                    {
+                        <li @key="w.Z.Id">
+                            <a href="zgloszenia/@w.Z.Id" class="wiersz-zgloszenia">
+                                <span class="ikona-kategorii pomoc"><i class="bi @w.Kategoria.Ikona"></i></span>
+                                <span class="wiersz-tresc">
+                                    <span class="wiersz-tytul">@(w.Z.Adres ?? w.Kategoria.Nazwa)</span>
+                                    <span class="wiersz-meta">@Skrot(w.Z.Opis) · @w.Z.DataAktualizacji.Temu()</span>
+                                </span>
+                            </a>
+                        </li>
+                    }
+                </ul>
+            </section>
+
+            <section class="panel">
+                <h2>Jak czytać mapę</h2>
+                <ul class="jak-dziala">
+                    <li><strong>Kolor</strong> to poziom: P1 krytyczne, P2 pilne, P3 ważne, P4 drobne.</li>
+                    <li><strong>Symbol i linia</strong> to pewność: przerywana linia i „?” – nikt jeszcze nie potwierdził.</li>
+                    <li><strong>Wiarygodność 0–100</strong> to punktacja ze źródeł, a nie prawdopodobieństwo.</li>
+                    <li>Strefy osób potrzebujących pomocy pokazujemy z dokładnością ok. 200 m – dla ich bezpieczeństwa.</li>
+                    <li>Kliknij miejsce, gdzie nakłada się kilka stref – zobaczysz listę wszystkich zdarzeń.</li>
+                </ul>
+            </section>
+        </div>
+    </div>
+}
+
+@code {
+    // null = dane jeszcze się nie wczytały
+    private List<ZgloszenieWidok>? wszystkie;
+    private List<ZgloszenieWidok> aktywne = new();
+    private List<ZgloszenieWidok> widoczne = new();
+    private List<ZgloszenieWidok> lista = new();
+    private List<ZgloszenieWidok> pomoc = new();
+    private List<ObiektKrytyczny> obiekty = new();
+    private List<Kategoria> kategorie = new();
+
+    private readonly HashSet<PoziomPriorytetu> poziomy = new();
+    private readonly HashSet<int> wybraneKategorie = new();
+    private bool _pokazZamkniete;
+    private bool pokazZamkniete
+    {
+        get => _pokazZamkniete;
+        set { _pokazZamkniete = value; Filtruj(); }
+    }
+    private bool odswiezam;
+    private Timer? zegar;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Kolejka.Przyjeto += Przyjeto;
+        Kolejka.Zmiana += ZmianaKolejki;
+        Alerty.Zmiana += ZmianaPozycji;
+        Sesja.Zmiana += ZmianaUzytkownika;
+        await WczytajAsync();
+
+        // Online: co 30 s dociągamy zmiany (delta sync w trybie Api)
+        zegar = new Timer(_ => { if (Kolejka.Online) Przeladuj(); }, null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+    }
+
+    private async Task WczytajAsync()
+    {
+        kategorie = await Ocenianie.KategorieAsync();
+        obiekty = (await Ocenianie.ObiektyAsync()).Where(o => o.Publiczny).ToList();
+        wszystkie = await Ocenianie.PobierzWszystkieAsync();
+        Filtruj();
+    }
+
+    private void Filtruj()
+    {
+        if (wszystkie is null) return;
+        aktywne = wszystkie.Where(w => w.Otwarte).ToList();
+        pomoc = aktywne.Where(w => w.PunktPomocy).ToList();
+
+        widoczne = wszystkie
+            .Where(w => pokazZamkniete || w.Otwarte)
+            .Where(w => w.PunktPomocy || poziomy.Count == 0 || poziomy.Contains(w.Ocena.Poziom))
+            .Where(w => wybraneKategorie.Count == 0 || wybraneKategorie.Contains(w.Kategoria.Id))
+            .ToList();
+
+        var zagrozenia = widoczne.Where(w => !w.PunktPomocy);
+        lista = (Alerty.Pozycja is null
+                ? zagrozenia.OrderByDescending(w => w.Otwarte).ThenBy(w => w.Ocena.Poziom).ThenByDescending(w => w.Ocena.Priorytet)
+                : zagrozenia.OrderByDescending(w => w.Otwarte).ThenBy(w => Odleglosc(w)))
+            .ToList();
+    }
+
+    // Odległość od krawędzi strefy (0 = jesteś w środku)
+    private double? Odleglosc(ZgloszenieWidok w) => Alerty.Pozycja is { } p
+        ? Math.Max(0, Geo.OdlegloscM(p.Lat, p.Lng, w.Z.Lat, w.Z.Lng) - w.Ocena.PromienStrefyM)
+        : null;
+
+    private void Przelacz<T>(HashSet<T> zbior, T wartosc)
+    {
+        if (!zbior.Remove(wartosc)) zbior.Add(wartosc);
+        Filtruj();
+    }
+
+    private void Wyczysc()
+    {
+        poziomy.Clear();
+        wybraneKategorie.Clear();
+        Filtruj();
+    }
+
+    private async Task PrzelaczGps()
+    {
+        if (Alerty.GpsWlaczony) await Alerty.WylaczGpsAsync();
+        else await Alerty.WlaczGpsAsync();
+    }
+
+    private async Task Odswiez()
+    {
+        odswiezam = true;
+        await WczytajAsync();
+        odswiezam = false;
+    }
+
+    private void Przyjeto(Operacja _) => Przeladuj();
+
+    private void ZmianaKolejki() => InvokeAsync(async () =>
+    {
+        // Wróciła sieć – od razu dociągamy świeże dane
+        if (Kolejka.Online && wszystkie is not null && Ocenianie.DaneZ is { } z && z < DateTime.UtcNow.AddSeconds(-10))
+            await WczytajAsync();
+        StateHasChanged();
+    });
+
+    private void ZmianaPozycji() => InvokeAsync(() =>
+    {
+        Filtruj();
+        StateHasChanged();
+    });
+
+    private void Przeladuj() => InvokeAsync(async () =>
+    {
+        await WczytajAsync();
+        StateHasChanged();
+    });
+
+    private static string Skrot(string tekst) => tekst.Length <= 70 ? tekst : tekst[..67] + "…";
+
+    public void Dispose()
+    {
+        zegar?.Dispose();
+        Kolejka.Przyjeto -= Przyjeto;
+        Kolejka.Zmiana -= ZmianaKolejki;
+        Alerty.Zmiana -= ZmianaPozycji;
+        Sesja.Zmiana -= ZmianaUzytkownika;
+    }
+
+    // Inny użytkownik widzi zdarzenia inaczej (np. moderator widzi dokładne miejsca)
+    private void ZmianaUzytkownika() => Przeladuj();
+}

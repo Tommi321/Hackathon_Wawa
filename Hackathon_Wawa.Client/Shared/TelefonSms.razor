@@ -1,0 +1,112 @@
+@* DEMO: "telefon" z SMS-ami, które bramka wysyła do mieszkańców z włączonymi alertami SMS.
+   W trybie Fake SMS-y nie wychodzą naprawdę – tu widać ich treść (max 160 znaków, bez polskich liter).
+   W trybie Api SMS-y wysyła backend przez operatora, więc ten panel się nie pokazuje. *@
+@inject IDaneService Dane
+@inject SesjaService Sesja
+@implements IDisposable
+
+@if (Dane.BramkaSmsDemo)
+{
+    <div class="telefon-sms">
+        @if (otwarty)
+        {
+            <div class="telefon" role="dialog" aria-label="SMS-y wysłane przez bramkę (symulacja)">
+                <div class="telefon-gora">
+                    <span><i class="bi bi-phone"></i> SMS-y z bramki (symulacja)</span>
+                    <button type="button" class="btn-close btn-close-white" aria-label="Zamknij" @onclick="() => otwarty = false"></button>
+                </div>
+                <p class="telefon-info">
+                    Tak wyglądają ostrzeżenia SMS. Dochodzą bez internetu – wystarczy zasięg komórkowy.
+                    Wysyłamy tylko potwierdzone P1–P2, bez powtórzeń.
+                </p>
+                <div class="telefon-lista">
+                    @if (sms.Count == 0)
+                    {
+                        <p class="telefon-pusto">
+                            Jeszcze żaden SMS. Włącz alerty SMS w „Konto i alerty SMS” albo potwierdź poważne zdarzenie
+                            w obszarze kogoś, kto ma alerty.
+                        </p>
+                    }
+                    @foreach (var s in Enumerable.Reverse(sms))
+                    {
+                        <div class="sms @(s.DoUzytkownikId == Sesja.Aktualny?.Id ? "sms-moj" : "")" @key="s.Id">
+                            <div class="sms-od">do: @Nick(s.DoUzytkownikId) · @s.Odbiorca · @s.Data.Godzina()</div>
+                            <div class="sms-tresc">@s.Tresc</div>
+                            <a class="sms-link" href="zgloszenia/@s.ZgloszenieId" @onclick="() => otwarty = false">pokaż zdarzenie</a>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+        else if (ostatni is { } n)
+        {
+            <div class="sms-dymek" role="status">
+                <div class="sms-od"><i class="bi bi-chat-dots-fill"></i> Nowy SMS · do: @Nick(n.DoUzytkownikId)</div>
+                <div class="sms-tresc">@n.Tresc</div>
+            </div>
+        }
+
+        <button type="button" class="telefon-przycisk" @onclick="Przelacz" aria-expanded="@otwarty" aria-label="SMS-y z bramki (symulacja)" title="SMS-y z bramki (symulacja)">
+            <i class="bi bi-phone-vibrate" aria-hidden="true"></i> <span class="telefon-przycisk-tekst">SMS-y</span>
+            @if (nieprzeczytane > 0)
+            {
+                <span class="licznik">@nieprzeczytane</span>
+            }
+        </button>
+    </div>
+}
+
+@code {
+    private readonly List<SmsWychodzacy> sms = new();
+    private SmsWychodzacy? ostatni;
+    private int nieprzeczytane;
+    private bool otwarty;
+    private CancellationTokenSource? chowanie;
+
+    protected override void OnInitialized() => Dane.SmsWyslane += Odebrano;
+
+    private string Nick(int id) => Sesja.Wszyscy.FirstOrDefault(u => u.Id == id)?.Nick ?? $"#{id}";
+
+    private void Przelacz()
+    {
+        otwarty = !otwarty;
+        if (otwarty)
+        {
+            nieprzeczytane = 0;
+            ostatni = null;
+        }
+    }
+
+    // Bramka woła to w środku operacji serwisu – dlatego InvokeAsync
+    private void Odebrano(IReadOnlyList<SmsWychodzacy> nowe)
+    {
+        _ = InvokeAsync(async () =>
+        {
+            sms.AddRange(nowe);
+            if (!otwarty)
+            {
+                nieprzeczytane += nowe.Count;
+                ostatni = nowe[^1];
+            }
+            StateHasChanged();
+
+            chowanie?.Cancel();
+            chowanie = new CancellationTokenSource();
+            try
+            {
+                await Task.Delay(7000, chowanie.Token);
+                ostatni = null;
+                StateHasChanged();
+            }
+            catch (TaskCanceledException)
+            {
+            }
+        });
+    }
+
+    public void Dispose()
+    {
+        Dane.SmsWyslane -= Odebrano;
+        chowanie?.Cancel();
+    }
+}

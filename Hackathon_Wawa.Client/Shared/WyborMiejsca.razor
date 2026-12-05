@@ -1,0 +1,103 @@
+@* Wybór miejsca: "Użyj mojej lokalizacji" (GPS działa bez internetu) albo kliknięcie na mapie.
+   Zapamiętuje dokładność GPS – serwer bierze ją pod uwagę przy wiarygodności.
+   Użycie: <WyborMiejsca Lat="model.Lat" Lng="model.Lng" MiejsceWybrane="UstawMiejsce" /> *@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<button type="button" class="btn-t-jasny w-100 mb-2" @onclick="UzyjGps" disabled="@szukam">
+    @if (szukam)
+    {
+        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+        <span>Szukam lokalizacji…</span>
+    }
+    else
+    {
+        <i class="bi bi-crosshair"></i>
+        <span>Użyj mojej lokalizacji</span>
+    }
+</button>
+@if (bladGps)
+{
+    <p class="validation-message mb-2">
+        Nie udało się pobrać lokalizacji (wymaga zgody i połączenia https albo localhost). Zaznacz miejsce na mapie.
+    </p>
+}
+
+<div id="@id" class="mapa mapa-wybor" style="height: 280px" role="application" aria-label="Kliknij na mapie, żeby zaznaczyć miejsce"></div>
+
+@code {
+    [Parameter] public double Lat { get; set; }
+    [Parameter] public double Lng { get; set; }
+
+    // (lat, lng, dokładność w metrach – null przy kliknięciu na mapie)
+    [Parameter] public EventCallback<(double Lat, double Lng, int? DokladnoscM)> MiejsceWybrane { get; set; }
+
+    private readonly string id = "wybor-" + Guid.NewGuid().ToString("N");
+    private DotNetObjectReference<WyborMiejsca>? uchwyt;
+    private bool szukam;
+    private bool bladGps;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        uchwyt = DotNetObjectReference.Create(this);
+        try
+        {
+            await JS.InvokeVoidAsync("tarcza.wybierzMiejsce", id, uchwyt, Lat, Lng);
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    // Woła to JavaScript po kliknięciu w mapę
+    [JSInvokable]
+    public async Task UstawMiejsce(double lat, double lng)
+    {
+        bladGps = false;
+        await MiejsceWybrane.InvokeAsync((lat, lng, null));
+        StateHasChanged();
+    }
+
+    private async Task UzyjGps()
+    {
+        szukam = true;
+        bladGps = false;
+        try
+        {
+            var pozycja = await JS.InvokeAsync<OdczytGps?>("tarcza.pobierzLokalizacje");
+            if (pozycja is null)
+            {
+                bladGps = true;
+                return;
+            }
+            await JS.InvokeVoidAsync("tarcza.ustawWybor", id, pozycja.Lat, pozycja.Lng, pozycja.Dokladnosc);
+            await MiejsceWybrane.InvokeAsync((pozycja.Lat, pozycja.Lng, pozycja.Dokladnosc));
+        }
+        catch (JSException)
+        {
+            bladGps = true;
+        }
+        finally
+        {
+            szukam = false;
+        }
+    }
+
+    private record OdczytGps(double Lat, double Lng, int? Dokladnosc);
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("tarcza.usunMape", id);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException)
+        {
+        }
+        uchwyt?.Dispose();
+    }
+}
