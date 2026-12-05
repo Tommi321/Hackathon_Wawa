@@ -1,5 +1,4 @@
 using Hackathon_Wawa.Api.Data;
-using Hackathon_Wawa.Api.Services;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -16,8 +15,6 @@ builder.Services.AddCors(options =>
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlite("Data Source=database/cyfrowa_tarcza.db"));
-
-builder.Services.AddSingleton<IReportService, InMemoryReportService>();
 
 var app = builder.Build();
 
