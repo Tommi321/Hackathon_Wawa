@@ -16,7 +16,7 @@
     {
         <Ladowanie />
     }
-    else if (ja.TozsamoscPotwierdzona)
+    else if (ja.TozsamoscPotwierdzona && !Ponownie)
     {
         <div class="weryfikacja-karta sukces">
             <span class="weryfikacja-ikona"><i class="bi bi-patch-check-fill"></i></span>
@@ -114,6 +114,7 @@
 
 @code {
     [SupplyParameterFromQuery(Name = "powrot")] public string? Powrot { get; set; }
+    [SupplyParameterFromQuery(Name = "ponownie")] public bool Ponownie { get; set; }
 
     private MetodaWeryfikacji? wybrana;
     private bool pracuje;
@@ -175,6 +176,7 @@
         await Sesja.OdswiezAsync();
         Komunikaty.Pokaz("Tożsamość potwierdzona. Możesz zgłaszać zagrożenia.");
         if (Powrot == "zglos") Nav.NavigateTo("zglos");
+        else if (Ponownie) Nav.NavigateTo("konto");
     }
 
     public static string NazwaMetody(MetodaWeryfikacji m) => m switch

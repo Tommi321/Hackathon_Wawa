@@ -444,13 +444,12 @@ public class FakeDaneService : IDaneService
         if (metoda == MetodaWeryfikacji.Brak) throw new InvalidOperationException("Wybierz sposób potwierdzenia.");
         var u = Uzytkownik(id);
         if (u.Status == StatusKonta.Zablokowane) throw new InvalidOperationException("Konto zablokowane przez moderatora.");
-        if (!u.TozsamoscPotwierdzona)
-        {
-            u.TozsamoscPotwierdzona = true;
-            u.MetodaWeryfikacji = metoda;
-            u.DataWeryfikacji = DateTime.UtcNow;
-            Audyt(u, "Potwierdzono tożsamość", null, $"metoda: {metoda} (zapisano tylko znacznik i skrót – bez danych osobowych)");
-        }
+        bool ponownie = u.TozsamoscPotwierdzona;
+        u.TozsamoscPotwierdzona = true;
+        u.MetodaWeryfikacji = metoda;
+        u.DataWeryfikacji = DateTime.UtcNow;
+        Audyt(u, ponownie ? "Ponownie potwierdzono tożsamość" : "Potwierdzono tożsamość", null,
+            $"metoda: {metoda} (zapisano tylko znacznik i skrót – bez danych osobowych)");
         return Task.FromResult(new WynikWeryfikacji { Konto = KontoDla(id) });
     }
 

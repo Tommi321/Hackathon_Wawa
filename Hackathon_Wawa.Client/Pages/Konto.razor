@@ -42,7 +42,11 @@ else
                 <p class="cichy mb-0">Bez potwierdzenia możesz oglądać mapę i dostawać alerty, ale nie możesz zgłaszać ani oceniać.</p>
             }
         </div>
-        @if (!ja.TozsamoscPotwierdzona)
+        @if (ja.TozsamoscPotwierdzona)
+        {
+            <a class="btn-t-jasny" href="weryfikacja?ponownie=true"><i class="bi bi-arrow-repeat"></i> Potwierdź ponownie</a>
+        }
+        else
         {
             <a class="btn-t" href="weryfikacja"><i class="bi bi-person-check-fill"></i> Potwierdź</a>
         }
