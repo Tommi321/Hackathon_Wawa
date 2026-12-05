@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Hackathon_Wawa.Api.Data;
 using Hackathon_Wawa.Api.Models;
+using Hackathon_Wawa.Api.Interfaces;
 using Hackathon_Wawa.Shared.Dtos;
 
 namespace Hackathon_Wawa.Api.Services;
@@ -10,10 +11,14 @@ public class AuthService
 {
     private readonly AppDbContext _context;
     private readonly PasswordHasher<User> _passwordHasher;
+    private readonly IIdentityVerificationService _verificationService;
 
-    public AuthService(AppDbContext context)
+    public AuthService(
+        AppDbContext context,
+        IIdentityVerificationService verificationService)
     {
         _context = context;
+        _verificationService = verificationService;
         _passwordHasher = new PasswordHasher<User>();
     }
 
@@ -83,13 +88,23 @@ public class AuthService
         return user;
     }
 
-    // Symulacja weryfikacji tożsamości
-    public async Task<User?> VerifyIdentityAsync(Guid userId)
+    // Weryfikacja tożsamości przez Authologic
+    public async Task<User?> VerifyIdentityAsync(
+        Guid userId,
+        string conversationId)
     {
         var user = await _context.Users
             .FirstOrDefaultAsync(u => u.UserId == userId);
 
         if (user == null)
+        {
+            return null;
+        }
+
+        var isVerified = await _verificationService
+            .CheckVerificationAsync(userId, conversationId);
+
+        if (!isVerified)
         {
             return null;
         }

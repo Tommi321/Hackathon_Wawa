@@ -12,13 +12,16 @@ public class AuthController : ControllerBase
 {
     private readonly AuthService _authService;
     private readonly TokenService _tokenService;
+    private readonly IIdentityVerificationService _verificationService;
 
     public AuthController(
         AuthService authService,
-        TokenService tokenService)
+        TokenService tokenService,
+        IIdentityVerificationService verificationService)
     {
         _authService = authService;
         _tokenService = tokenService;
+        _verificationService = verificationService;
     }
 
     // Rejestracja użytkownika
@@ -73,10 +76,10 @@ public class AuthController : ControllerBase
         });
     }
 
-    // Symulacja weryfikacji tożsamości
+    // Rozpoczęcie weryfikacji Authologic
     [Authorize]
-    [HttpPost("verify")]
-    public async Task<IActionResult> VerifyIdentity(
+    [HttpPost("verify/start")]
+    public async Task<IActionResult> StartVerification(
         [FromServices] ICurrentUserService currentUser,
         [FromServices] IWebHostEnvironment environment)
     {
@@ -85,21 +88,76 @@ public class AuthController : ControllerBase
             return NotFound();
         }
 
-        var user = await _authService
-            .VerifyIdentityAsync(currentUser.UserId);
+        try
+        {
+            var result = await _verificationService
+                .StartVerificationAsync(currentUser.UserId);
 
-        if (user == null)
+            return Ok(new
+            {
+                conversationId = result.ConversationId,
+                url = result.Url
+            });
+        }
+        catch (HttpRequestException)
+        {
+            return StatusCode(502, new
+            {
+                message = "Błąd komunikacji z Authologic."
+            });
+        }
+    }
+
+    // Zakończenie weryfikacji Authologic
+    [Authorize]
+    [HttpPost("verify/complete")]
+    public async Task<IActionResult> CompleteVerification(
+        [FromQuery] string conversationId,
+        [FromServices] ICurrentUserService currentUser,
+        [FromServices] IWebHostEnvironment environment)
+    {
+        if (!environment.IsDevelopment())
         {
             return NotFound();
         }
 
-        var token = _tokenService.GenerateToken(user);
-
-        return Ok(new
+        if (string.IsNullOrWhiteSpace(conversationId))
         {
-            message = "Tożsamość została zweryfikowana (Mock).",
-            user.IsVerified,
-            token
-        });
+            return BadRequest(new
+            {
+                message = "Brak identyfikatora konwersacji."
+            });
+        }
+
+        try
+        {
+            var user = await _authService.VerifyIdentityAsync(
+                currentUser.UserId,
+                conversationId);
+
+            if (user == null)
+            {
+                return BadRequest(new
+                {
+                    message = "Weryfikacja nie została potwierdzona."
+                });
+            }
+
+            var token = _tokenService.GenerateToken(user);
+
+            return Ok(new
+            {
+                message = "Weryfikacja testowa zakończona pomyślnie.",
+                user.IsVerified,
+                token
+            });
+        }
+        catch (HttpRequestException)
+        {
+            return StatusCode(502, new
+            {
+                message = "Błąd komunikacji z Authologic."
+            });
+        }
     }
 }
