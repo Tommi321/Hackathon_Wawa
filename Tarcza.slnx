@@ -1,6 +1,0 @@
-<Solution>
-  <Project Path="Hackathon_Wawa.Client/Hackathon_Wawa.Client.csproj" />
-  <Project Path="Tarcza.Wspolne/Tarcza.Wspolne.csproj" />
-  <Project Path="Hackathon_Wawa/Hackathon_Wawa.Api.csproj" />
-  <Project Path="Hackathon_Wawa.Shared/Hackathon_Wawa.Shared.csproj" />
-</Solution>
