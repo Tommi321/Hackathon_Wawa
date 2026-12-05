@@ -3,9 +3,4 @@
   <Project Path="Tarcza.Wspolne/Tarcza.Wspolne.csproj" />
   <Project Path="Hackathon_Wawa/Hackathon_Wawa.Api.csproj" />
   <Project Path="Hackathon_Wawa.Shared/Hackathon_Wawa.Shared.csproj" />
-  <Folder Name="/Dokumentacja/">
-    <File Path="KONTRAKT_API.md" />
-    <File Path="PRZEWODNIK.md" />
-    <File Path="README.md" />
-  </Folder>
 </Solution>

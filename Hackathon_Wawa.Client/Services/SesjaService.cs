@@ -4,8 +4,8 @@ using Tarcza.Wspolne.Modele;
 namespace Tarcza.Services;
 
 // Kto jest "zalogowany". Na razie to przełącznik do demo (wybór z listy w menu).
-// Prawdziwe logowanie to numer telefonu + kod SMS → token JWT od backendu
-// (KONTRAKT_API.md). Wtedy wystarczy podmienić tę klasę, a strony dalej używają Sesja.Aktualny.
+// Prawdziwe logowanie to numer telefonu + kod SMS → token JWT od backendu.
+// Wtedy wystarczy podmienić tę klasę, a strony dalej używają Sesja.Aktualny.
 public class SesjaService(IDaneService dane, PamiecLokalna pamiec, Tozsamosc tozsamosc)
 {
     private const string Klucz = "tarcza-uzytkownik";

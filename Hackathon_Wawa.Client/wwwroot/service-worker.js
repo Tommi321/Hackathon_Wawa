@@ -19,7 +19,7 @@ self.addEventListener('notificationclick', event => {
 });
 
 // TARCZA: powiadomienia push z serwera, gdy aplikacja jest zamknięta.
-// Wysyła je backend przez Web Push (klucze VAPID) – opis w KONTRAKT_API.md.
+// Wysyła je backend przez Web Push (klucze VAPID).
 // Oczekiwany JSON: { "tytul": "...", "tresc": "...", "url": "zgloszenia/12", "tag": "zdarzenie-12" }
 self.addEventListener('push', event => {
     let dane = {};

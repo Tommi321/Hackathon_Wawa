@@ -2,7 +2,6 @@ namespace Tarcza.Wspolne;
 
 // Adresy endpointów w jednym miejscu. Frontend woła je przez HttpClient,
 // a backend może użyć wzorów (…Wzor) w app.MapGet / [Route].
-// Pełny opis z przykładami JSON: KONTRAKT_API.md w głównym folderze.
 public static class KontraktApi
 {
     public const string Kategorie = "api/kategorie";

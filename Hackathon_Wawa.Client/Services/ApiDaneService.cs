@@ -9,7 +9,7 @@ namespace Tarcza.Services;
 
 // Prawdziwe dane z backendu kolegów (Web API w C# + Entity Framework + SQL).
 // Włączasz w wwwroot/appsettings.json: "Dane": { "Tryb": "Api", "AdresApi": "https://localhost:XXXX/" }
-// Endpointy i przykłady JSON: KONTRAKT_API.md.
+// Adresy endpointów: Tarcza.Wspolne/KontraktApi.cs.
 //
 // Offline: listy zapisujemy w pamięci przeglądarki i pokazujemy ostatni znany stan z jego datą.
 // Delta sync: pobieramy tylko zdarzenia zmienione od ostatniej synchronizacji (?zmienioneOd=…).
