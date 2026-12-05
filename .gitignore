@@ -485,3 +485,11 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Lokalna baza, uploady i konfiguracja prywatna
+*.db
+*.db-shm
+*.db-wal
+Hackathon_Wawa/wwwroot/uploads/*
+appsettings.Local.json
+.env.*

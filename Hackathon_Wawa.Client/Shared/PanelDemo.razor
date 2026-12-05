@@ -1,0 +1,60 @@
+@* Panel do pokazu dla jury: zmiana użytkownika, symulacja braku internetu,
+   symulowany spacer w stronę zagrożenia (alert zbliżeniowy) i czyszczenie historii alertów.
+   W prawdziwej aplikacji tego panelu nie ma. *@
+@inject KolejkaOfflineService Kolejka
+@inject AlertyService Alerty
+@inject NavigationManager Nav
+@implements IDisposable
+
+<details class="panel-demo">
+    <summary><i class="bi bi-sliders"></i> Tryb demo</summary>
+
+    <div class="panel-demo-tresc">
+        <WyborUzytkownika />
+
+        <button type="button" class="panel-demo-przycisk" @onclick="Kolejka.PrzelaczSymulacjeAsync">
+            <i class="bi @(Kolejka.SymulacjaOffline ? "bi-wifi" : "bi-wifi-off")"></i>
+            @(Kolejka.SymulacjaOffline ? "Przywróć internet" : "Symuluj brak internetu")
+        </button>
+
+        <button type="button" class="panel-demo-przycisk" @onclick="Spacer">
+            <i class="bi @(Alerty.SpacerTrwa ? "bi-stop-circle" : "bi-person-walking")"></i>
+            @(Alerty.SpacerTrwa ? "Zatrzymaj spacer" : "Symuluj spacer w stronę zagrożenia")
+        </button>
+
+        <button type="button" class="panel-demo-przycisk" @onclick="Alerty.WyczyscHistorieAsync">
+            <i class="bi bi-arrow-counterclockwise"></i> Wyczyść historię alertów
+        </button>
+    </div>
+</details>
+
+@code {
+    protected override void OnInitialized()
+    {
+        Kolejka.Zmiana += Odswiez;
+        Alerty.Zmiana += Odswiez;
+    }
+
+    private async Task Spacer()
+    {
+        if (Alerty.SpacerTrwa)
+        {
+            Alerty.ZatrzymajSpacer();
+            return;
+        }
+        // Na pokazie spacer ma zawsze zakończyć się alertem – czyścimy historię "już ostrzegaliśmy".
+        // (W zwykłym działaniu historia blokuje powtórki tego samego alertu.)
+        await Alerty.WyczyscHistorieAsync();
+        // Spacer widać na mapie – przechodzimy na nią
+        if (Nav.ToBaseRelativePath(Nav.Uri) != "") Nav.NavigateTo("");
+        Alerty.SymulujSpacer();
+    }
+
+    private void Odswiez() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Kolejka.Zmiana -= Odswiez;
+        Alerty.Zmiana -= Odswiez;
+    }
+}

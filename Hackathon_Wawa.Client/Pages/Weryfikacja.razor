@@ -1,0 +1,211 @@
+@page "/weryfikacja"
+@inject IDaneService Dane
+@inject SesjaService Sesja
+@inject KolejkaOfflineService Kolejka
+@inject PowiadomieniaService Komunikaty
+@inject NavigationManager Nav
+@implements IDisposable
+
+<PageTitle>Potwierdź tożsamość – Tarcza</PageTitle>
+
+@* Potwierdzenie tożsamości – wymagane, żeby zgłaszać i oceniać zagrożenia.
+   Prawdziwa wersja: przekierowanie do login.gov.pl (Węzeł Krajowy: mObywatel, Profil Zaufany, bank).
+   Demo: symulujemy ten krok – nie pokazujemy cudzych logotypów i nie zbieramy żadnych danych. *@
+<div class="ekran-weryfikacji">
+    @if (Sesja.Aktualny is not { } ja)
+    {
+        <Ladowanie />
+    }
+    else if (ja.TozsamoscPotwierdzona && !Ponownie)
+    {
+        <div class="weryfikacja-karta sukces">
+            <span class="weryfikacja-ikona"><i class="bi bi-patch-check-fill"></i></span>
+            <h1>Tożsamość potwierdzona</h1>
+            <p>
+                Metoda: <strong>@NazwaMetody(ja.MetodaWeryfikacji)</strong>
+                @if (ja.DataWeryfikacji is { } d)
+                {
+                    <span> · @d.DataIGodzina()</span>
+                }
+            </p>
+            <p class="cichy">Możesz zgłaszać i potwierdzać zagrożenia – także bez internetu.</p>
+            <div class="weryfikacja-akcje">
+                <a class="btn-t btn-t-alarm" href="zglos"><i class="bi bi-megaphone-fill"></i> Zgłoś zagrożenie</a>
+                <a class="btn-t-jasny" href=""><i class="bi bi-map"></i> Mapa</a>
+            </div>
+        </div>
+    }
+    else if (wybrana is { } metoda)
+    {
+        <div class="weryfikacja-karta">
+            <span class="weryfikacja-ikona"><i class="bi @IkonaMetody(metoda)"></i></span>
+            <h1>@NazwaMetody(metoda)</h1>
+            <p class="symulacja">
+                <i class="bi bi-info-circle"></i>
+                <strong>Symulacja na potrzeby demo.</strong>
+                W prawdziwej aplikacji otworzy się teraz oficjalna strona logowania login.gov.pl.
+                Logujesz się tam, a Tarcza dostaje tylko informację „tożsamość potwierdzona” – nie widzi hasła ani danych z dowodu.
+            </p>
+            <div class="weryfikacja-akcje">
+                <button type="button" class="btn-t" @onclick="Potwierdz" disabled="@pracuje">
+                    @if (pracuje)
+                    {
+                        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                    }
+                    else
+                    {
+                        <i class="bi bi-check2-circle"></i>
+                    }
+                    Potwierdź (demo)
+                </button>
+                <button type="button" class="btn-t-jasny" @onclick="() => wybrana = null" disabled="@pracuje">Wróć</button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="weryfikacja-karta">
+            <span class="weryfikacja-ikona"><i class="bi bi-shield-lock-fill"></i></span>
+            <h1>Potwierdź tożsamość</h1>
+            <p>
+                Zgłaszać i oceniać zagrożenia mogą tylko osoby z potwierdzoną tożsamością.
+                Dzięki temu trolle i farmy fałszywych kont nie zasypią mapy fałszywkami.
+            </p>
+
+            @if (!Kolejka.Online)
+            {
+                <p class="symulacja"><i class="bi bi-wifi-off"></i> Potwierdzenie wymaga internetu – tylko raz. Potem zgłaszasz także offline.</p>
+            }
+
+            <div class="metody">
+                @foreach (var m in new[] { MetodaWeryfikacji.MObywatel, MetodaWeryfikacji.Bank, MetodaWeryfikacji.ProfilZaufany })
+                {
+                    <button type="button" class="metoda" @onclick="() => Wybierz(m)" disabled="@(!Kolejka.Online || pracuje)">
+                        <i class="bi @IkonaMetody(m)"></i>
+                        <span class="metoda-tresc">
+                            <strong>@NazwaMetody(m)</strong>
+                            <span>@OpisMetody(m)</span>
+                        </span>
+                        <i class="bi bi-chevron-right"></i>
+                    </button>
+                }
+            </div>
+
+            <details class="co-zapisujemy">
+                <summary><i class="bi bi-eye-slash"></i> Co zapisujemy? (prywatność)</summary>
+                <ul>
+                    <li>Nie zapisujemy imienia, nazwiska, adresu ani numeru PESEL.</li>
+                    <li>Zapisujemy tylko: „tożsamość potwierdzona”, metodę i datę.</li>
+                    <li>Do tego zaszyfrowany skrót, który pilnuje zasady 1 osoba = 1 konto. Z niego nie da się odczytać danych.</li>
+                    <li>Inni użytkownicy nadal widzą Cię jako „Mieszkaniec”.</li>
+                </ul>
+            </details>
+
+            <div class="ramka-112">
+                <i class="bi bi-telephone-fill"></i>
+                <div><strong>W zagrożeniu życia nie czekaj.</strong> Dzwoń pod 112 – Tarcza nie powiadamia służb.</div>
+                <a href="tel:112" class="btn-t btn-t-alarm btn-t-maly">112</a>
+            </div>
+
+            <p class="cichy male mb-0">Mapę zagrożeń i alerty w pobliżu masz bez weryfikacji.</p>
+        </div>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "powrot")] public string? Powrot { get; set; }
+    [SupplyParameterFromQuery(Name = "ponownie")] public bool Ponownie { get; set; }
+
+    private MetodaWeryfikacji? wybrana;
+    private bool pracuje;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Sesja.Zmiana += Odswiez;
+        Kolejka.Zmiana += Odswiez;
+        await Sesja.InicjalizujAsync();
+    }
+
+    private async Task Wybierz(MetodaWeryfikacji m)
+    {
+        if (Dane.BramkaSmsDemo)
+        {
+            wybrana = m;   // demo: pokazujemy ekran symulacji
+            return;
+        }
+        // Prawdziwa wersja: backend daje adres login.gov.pl, przechodzimy tam
+        pracuje = true;
+        try
+        {
+            var w = await Dane.PotwierdzTozsamoscAsync(m);
+            if (w.AdresPrzekierowania is { } adres) Nav.NavigateTo(adres, forceLoad: true);
+            else await PoPotwierdzeniuAsync();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or UnauthorizedAccessException)
+        {
+            Komunikaty.Pokaz(ex is HttpRequestException ? "Brak połączenia z serwerem." : ex.Message, "blad");
+        }
+        finally
+        {
+            pracuje = false;
+        }
+    }
+
+    private async Task Potwierdz()
+    {
+        if (wybrana is not { } m) return;
+        pracuje = true;
+        try
+        {
+            await Dane.PotwierdzTozsamoscAsync(m);
+            await PoPotwierdzeniuAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            Komunikaty.Pokaz(ex.Message, "blad");
+        }
+        finally
+        {
+            pracuje = false;
+            wybrana = null;
+        }
+    }
+
+    private async Task PoPotwierdzeniuAsync()
+    {
+        await Sesja.OdswiezAsync();
+        Komunikaty.Pokaz("Tożsamość potwierdzona. Możesz zgłaszać zagrożenia.");
+        if (Powrot == "zglos") Nav.NavigateTo("zglos");
+        else if (Ponownie) Nav.NavigateTo("konto");
+    }
+
+    public static string NazwaMetody(MetodaWeryfikacji m) => m switch
+    {
+        MetodaWeryfikacji.MObywatel => "Aplikacja mObywatel",
+        MetodaWeryfikacji.Bank => "Bankowość elektroniczna",
+        MetodaWeryfikacji.ProfilZaufany => "Profil Zaufany",
+        _ => "Brak"
+    };
+
+    private static string OpisMetody(MetodaWeryfikacji m) => m switch
+    {
+        MetodaWeryfikacji.MObywatel => "Potwierdzenie w aplikacji na telefonie",
+        MetodaWeryfikacji.Bank => "Logowanie przez swój bank",
+        _ => "Login i hasło do Profilu Zaufanego"
+    };
+
+    private static string IkonaMetody(MetodaWeryfikacji m) => m switch
+    {
+        MetodaWeryfikacji.MObywatel => "bi-phone-fill",
+        MetodaWeryfikacji.Bank => "bi-bank2",
+        _ => "bi-person-badge-fill"
+    };
+
+    private void Odswiez() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Sesja.Zmiana -= Odswiez;
+        Kolejka.Zmiana -= Odswiez;
+    }
+}

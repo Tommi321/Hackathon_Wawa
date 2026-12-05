@@ -1,0 +1,36 @@
+@* Przycisk jasny/ciemny motyw. Wybór zapamiętuje przeglądarka. *@
+@inject IJSRuntime JS
+
+<button type="button" class="przelacznik-motywu" @onclick="Przelacz">
+    <i class="bi @(ciemny ? "bi-sun" : "bi-moon-stars")"></i>
+    <span>@(ciemny ? "Jasny motyw" : "Ciemny motyw")</span>
+</button>
+
+@code {
+    private bool ciemny;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            ciemny = await JS.InvokeAsync<string>("tarcza.pobierzMotyw") == "dark";
+            StateHasChanged();
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    private async Task Przelacz()
+    {
+        ciemny = !ciemny;
+        try
+        {
+            await JS.InvokeVoidAsync("tarcza.ustawMotyw", ciemny ? "dark" : "light");
+        }
+        catch (JSException)
+        {
+        }
+    }
+}

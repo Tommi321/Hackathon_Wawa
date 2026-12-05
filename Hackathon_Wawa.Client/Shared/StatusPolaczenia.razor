@@ -1,0 +1,38 @@
+@* Wskaźnik w menu: online/offline, z kiedy są dane i ile operacji czeka w telefonie (kolejka). *@
+@inject KolejkaOfflineService Kolejka
+@inject Ocenianie Ocenianie
+@implements IDisposable
+
+<a href="moje" class="polaczenie @(Kolejka.Online ? "online" : "offline")" title="Twoje zgłoszenia i kolejka wysyłki">
+    <div class="polaczenie-wiersz">
+        <span class="kropka" aria-hidden="true"></span>
+        <strong>@(Kolejka.Online ? "Online" : "Offline")</strong>
+        @if (Ocenianie.DaneZ is { } z)
+        {
+            <span class="polaczenie-dane">dane z @z.Godzina()</span>
+        }
+    </div>
+    @if (Kolejka.Oczekujace.Count > 0)
+    {
+        <div class="polaczenie-kolejka">
+            <i class="bi bi-cloud-upload" aria-hidden="true"></i>
+            @Kolejka.Oczekujace.Count @(Kolejka.Oczekujace.Count == 1 ? "operacja czeka" : "operacje czekają") na wysłanie
+        </div>
+    }
+</a>
+
+@code {
+    protected override void OnInitialized()
+    {
+        Kolejka.Zmiana += Odswiez;
+        Ocenianie.Odswiezono += Odswiez;
+    }
+
+    private void Odswiez() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Kolejka.Zmiana -= Odswiez;
+        Ocenianie.Odswiezono -= Odswiez;
+    }
+}

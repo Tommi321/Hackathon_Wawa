@@ -1,0 +1,466 @@
+@page "/zglos"
+@inject Ocenianie Ocenianie
+@inject SesjaService Sesja
+@inject KolejkaOfflineService Kolejka
+@inject MediaLokalne MediaLokalne
+@inject PowiadomieniaService Komunikaty
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@implements IDisposable
+
+<PageTitle>Zgłoś zagrożenie – Tarcza</PageTitle>
+
+<header class="naglowek-strony">
+    <div>
+        <h1>Zgłoś zagrożenie</h1>
+        <p class="podtytul">
+            Kilka kliknięć: co się dzieje, czy ktoś jest w niebezpieczeństwie i gdzie.
+            Działa też bez internetu – zgłoszenie zapisze się w telefonie, a pilne możesz wysłać SMS-em.
+        </p>
+    </div>
+</header>
+
+@if (kategorie is null)
+{
+    <Ladowanie />
+}
+else if (!Sesja.MozeZglaszac)
+{
+    <BramkaWeryfikacji Powrot="zglos" />
+}
+else
+{
+    @if (ostatnia is { } op && op.Status != StatusOperacji.Przyjeta)
+    {
+        <div class="komunikat-offline mb-4" role="status">
+            <i class="bi @op.Status.Ikona()"></i>
+            <div>
+                <strong>@op.Status.Nazwa(): @op.Opis</strong>
+                @if (op.Status == StatusOperacji.Odrzucona)
+                {
+                    <span>@op.Blad</span>
+                }
+                else
+                {
+                    <span>
+                        Wyślemy je automatycznie, gdy wróci internet (zdjęcia po tekście).
+                        @if (op.Zgloszenie?.ZagrozenieZycia == Odpowiedz.Tak)
+                        {
+                            <strong>Ktoś jest w zagrożeniu życia – dzwoń 112, a zgłoszenie wyślij też SMS-em.</strong>
+                        }
+                    </span>
+                    <div class="komunikat-akcje">
+                        <button type="button" class="btn-t btn-t-maly" @onclick="() => oknoSms = op">
+                            <i class="bi bi-chat-dots"></i> @(op.WyslanoSms ? "Wysłano SMS – pokaż ponownie" : "Wyślij SMS-em (bez internetu)")
+                        </button>
+                        <a href="moje" class="btn-t-jasny btn-t-maly"><i class="bi bi-inboxes"></i> Moje zgłoszenia</a>
+                    </div>
+                    @* Bez internetu telefon nadal dzwoni – podpowiadamy właściwą służbę *@
+                    <KartaSluzby Kategoria="KartaDla(op.Zgloszenie?.KategoriaId ?? 0, op.Zgloszenie?.ZagrozenieZycia)" />
+                }
+            </div>
+        </div>
+    }
+
+    @* EditForm + DataAnnotationsValidator sprawdzają reguły z klasy NoweZgloszenie ([Range], [StringLength]).
+       OnValidSubmit odpala się tylko, gdy wszystko jest OK. *@
+    <EditForm Model="model" OnValidSubmit="Wyslij" OnInvalidSubmit="PokazBrakiAsync">
+        <DataAnnotationsValidator />
+
+        <div class="row g-4">
+            <div class="col-lg-6">
+                <section class="panel h-100">
+                    <h2><span class="krok">1</span> Co się dzieje?</h2>
+                    <div class="wybor-kategorii">
+                        @foreach (var k in kategorie)
+                        {
+                            <button type="button"
+                                    class="kafelek-kategorii @(model.KategoriaId == k.Id ? "wybrany" : "") @(k.PunktPomocy ? "kafelek-pomoc" : "")"
+                                    aria-pressed="@(model.KategoriaId == k.Id ? "true" : "false")"
+                                    @onclick="() => WybierzKategorie(k.Id)">
+                                <i class="bi @k.Ikona"></i>
+                                <span>@k.Nazwa</span>
+                            </button>
+                        }
+                    </div>
+                    <ValidationMessage For="() => model.KategoriaId" />
+                    @if (Wybrana?.Wrazliwa == true)
+                    {
+                        <p class="wskazowka"><i class="bi bi-shield-lock"></i>
+                            Dla bezpieczeństwa tej osoby inni zobaczą tylko przybliżony obszar (ok. 200 m) – bez opisu, adresu i zdjęć.
+                            Dokładne miejsce widzi tylko moderator.</p>
+                    }
+                    <KartaSluzby Kategoria="KartaDla(model.KategoriaId, model.ZagrozenieZycia)" />
+
+                    <h2 class="mt-4"><span class="krok">2</span> Czy ktoś jest w zagrożeniu życia?</h2>
+                    <div class="przyciski-wyboru">
+                        @foreach (var o in new[] { Odpowiedz.Tak, Odpowiedz.Nie, Odpowiedz.NieWiem })
+                        {
+                            <button type="button"
+                                    class="btn-wybor @(o == Odpowiedz.Tak ? "wybor-alarm" : "") @(model.ZagrozenieZycia == o ? "wybrany" : "")"
+                                    aria-pressed="@(model.ZagrozenieZycia == o ? "true" : "false")"
+                                    @onclick="() => model.ZagrozenieZycia = o">
+                                @o.Nazwa()
+                            </button>
+                        }
+                    </div>
+                    @if (model.ZagrozenieZycia == Odpowiedz.Tak)
+                    {
+                        <div class="ramka-112" role="alert">
+                            <i class="bi bi-telephone-fill"></i>
+                            <div>
+                                <strong>Najpierw zadzwoń pod 112.</strong>
+                                Tarcza nie powiadamia służb. Twoje zgłoszenie dostanie najwyższy priorytet wysyłki i ostrzeże innych.
+                            </div>
+                            <a href="tel:112" class="btn-t btn-t-alarm btn-t-maly">Zadzwoń 112</a>
+                        </div>
+                    }
+
+                    <p class="form-label mt-4 mb-2">Jak duży jest obszar?</p>
+                    <div class="przyciski-wyboru">
+                        @foreach (var s in Enum.GetValues<Skala>())
+                        {
+                            <button type="button"
+                                    class="btn-wybor @(model.Skala == s ? "wybrany" : "")"
+                                    aria-pressed="@(model.Skala == s ? "true" : "false")"
+                                    @onclick="() => model.Skala = s">
+                                @s.Nazwa()
+                            </button>
+                        }
+                    </div>
+
+                    <div class="mt-4">
+                        <label class="form-label" for="opis">Opis <span class="cichy">(opcjonalnie)</span></label>
+                        <InputTextArea id="opis" class="form-control" rows="3" @bind-Value="model.Opis"
+                                       placeholder="Co widzisz? Wystarczy jedno zdanie. Nie podawaj nazwisk ani numerów telefonów." />
+                        <ValidationMessage For="() => model.Opis" />
+                    </div>
+
+                    <div class="mt-4">
+                        <p class="form-label mb-2">Zdjęcia lub film <span class="cichy">(opcjonalnie, do @MediaLokalne.MaksPlikow)</span></p>
+                        <div class="pliki">
+                            @foreach (var p in pliki)
+                            {
+                                <div class="plik" @key="p.Klucz">
+                                    <img src="@p.Miniatura" alt="" />
+                                    <span class="plik-opis">
+                                        <i class="bi @(p.Typ == TypMediow.Film ? "bi-camera-video" : "bi-image")"></i>
+                                        @p.RozmiarB.Rozmiar()@(p.CzasTrwaniaS is { } s ? $" · {s:0} s" : "")
+                                    </span>
+                                    <button type="button" class="plik-usun" aria-label="Usuń plik" @onclick="() => UsunPlik(p)"><i class="bi bi-x-lg"></i></button>
+                                </div>
+                            }
+                            @if (pliki.Count < MediaLokalne.MaksPlikow)
+                            {
+                                <label class="plik-dodaj @(przygotowuje ? "zajety" : "")" for="plik-wybor">
+                                    @if (przygotowuje)
+                                    {
+                                        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                                    }
+                                    else
+                                    {
+                                        <i class="bi bi-camera"></i>
+                                    }
+                                    <span>Dodaj</span>
+                                </label>
+                                <input id="plik-wybor" type="file" accept="image/*,video/*" class="d-none" @ref="plikInput" @onchange="DodajPlik" />
+                            }
+                        </div>
+                        @if (bladPliku is not null)
+                        {
+                            <p class="validation-message mt-2">@bladPliku</p>
+                        }
+                        <p class="cichy mt-2 mb-0 male">
+                            <i class="bi bi-shield-check"></i> Usuwamy z plików ukryte dane (np. współrzędne z aparatu). Film do 30 s.
+                            Tekst wysyłamy od razu, a zdjęcia osobno – nie blokują zgłoszenia przy słabym zasięgu.
+                            Zdjęcia innych zobaczą po akceptacji moderatora.
+                        </p>
+                    </div>
+                </section>
+            </div>
+
+            <div class="col-lg-6">
+                <section class="panel h-100" id="sekcja-miejsce">
+                    <h2><span class="krok">3</span> Gdzie?</h2>
+
+                    @* Próba wysłania bez miejsca: przewijamy tutaj i pokazujemy czerwony pasek.
+                       @key z licznikiem prób – pasek "potrząsa się" przy każdej kolejnej próbie. *@
+                    @if (BrakMiejsca)
+                    {
+                        <div class="pasek-brak-miejsca" role="alert" @key="probaBezMiejsca">
+                            <i class="bi bi-geo-alt-fill" aria-hidden="true"></i>
+                            <span>Zaznacz miejsce na mapie albo użyj swojej lokalizacji</span>
+                        </div>
+                    }
+
+                    @* @key – po wysłaniu zgłoszenia mapa rysuje się od nowa, bez starego znacznika *@
+                    <div class="@(BrakMiejsca ? "ramka-brak-miejsca" : "")">
+                        <WyborMiejsca @key="numerFormularza" Lat="model.Lat" Lng="model.Lng" MiejsceWybrane="UstawMiejsce" />
+                    </div>
+
+                    @if (model.Lat != 0)
+                    {
+                        <p class="cichy mt-2 mb-0">
+                            <i class="bi bi-check-circle"></i> Miejsce zaznaczone (@Widok.Wspolrzedne(model.Lat, model.Lng))
+                            @if (model.DokladnoscM is { } d)
+                            {
+                                <span>· dokładność GPS ±@d m</span>
+                            }
+                            else
+                            {
+                                <span>· wskazane na mapie</span>
+                            }
+                        </p>
+                    }
+
+                    <div class="mt-3">
+                        <label class="form-label" for="adres">Opis miejsca <span class="cichy">(opcjonalnie)</span></label>
+                        <InputText id="adres" class="form-control" @bind-Value="model.Adres" placeholder="Np. róg Puławskiej i Madalińskiego" />
+                        <ValidationMessage For="() => model.Adres" />
+                    </div>
+
+                    @* DUPLIKATY: to samo w promieniu 200 m *@
+                    @if (podobne.Count > 0)
+                    {
+                        <div class="podobne mt-4">
+                            <h3><i class="bi bi-intersect"></i> Ktoś już to zgłosił w pobliżu</h3>
+                            <p class="cichy">
+                                Możesz potwierdzić istniejące zdarzenie. Jeśli wyślesz nowe zgłoszenie, serwer dołączy je
+                                do tego zdarzenia jako kolejną obserwację – Twój oryginał zostaje zapisany.
+                            </p>
+                            @foreach (var w in podobne.Take(3))
+                            {
+                                <div class="podobne-wiersz" @key="w.Z.Id">
+                                    <span class="ikona-kategorii @w.Ocena.Poziom.Klasa()"><i class="bi @w.Kategoria.Ikona"></i></span>
+                                    <div class="podobne-tresc">
+                                        <a href="zgloszenia/@w.Z.Id"><strong>@w.Kategoria.Nazwa</strong></a>
+                                        <span class="cichy">
+                                            @Geo.OdlegloscM(model.Lat, model.Lng, w.Z.Lat, w.Z.Lng).Metry() stąd ·
+                                            @w.Z.DataAktualizacji.Temu() ·
+                                            <Plakietki Status="w.Z.Status" Krotko="true" />
+                                        </span>
+                                    </div>
+                                    @if (w.Z.AutorId == Sesja.Aktualny?.Id)
+                                    {
+                                        <span class="cichy">Twoje</span>
+                                    }
+                                    else if (w.Z.Oceny.Any(o => o.UzytkownikId == Sesja.Aktualny?.Id))
+                                    {
+                                        <span class="cichy">Ocenione</span>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="btn-t btn-t-maly" disabled="@wysylanie" @onclick="() => Potwierdz(w)">
+                                            <i class="bi bi-hand-thumbs-up"></i> Nadal jest
+                                        </button>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                </section>
+            </div>
+        </div>
+
+        <div class="pasek-akcji">
+            <a href="" class="btn-t-jasny">Anuluj</a>
+            <button type="submit" class="btn-t btn-t-alarm" disabled="@(wysylanie || przygotowuje)" @onclick="() => probowanoWyslac = true">
+                @if (wysylanie)
+                {
+                    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                    <span>Zapisywanie</span>
+                }
+                else if (Kolejka.Online)
+                {
+                    <i class="bi bi-send"></i>
+                    <span>Wyślij zgłoszenie</span>
+                }
+                else
+                {
+                    <i class="bi bi-phone"></i>
+                    <span>Zapisz w telefonie</span>
+                }
+            </button>
+        </div>
+    </EditForm>
+}
+
+@if (oknoSms is { } sms)
+{
+    <OknoSms Operacja="sms" OnZamknij="() => oknoSms = null" />
+}
+
+@code {
+    private NoweZgloszenie model = new();
+    private List<Kategoria>? kategorie;
+    private List<ZgloszenieWidok> wszystkie = new();
+    private List<ZgloszenieWidok> podobne = new();
+    private readonly List<PlikLokalny> pliki = new();
+    private ElementReference plikInput;
+    private string? bladPliku;
+    private bool przygotowuje;
+    private bool wysylanie;
+    private bool probowanoWyslac;
+    private int probaBezMiejsca;
+
+    private bool BrakMiejsca => probowanoWyslac && model.Lat == 0;
+
+    // Czegoś brakuje (kategoria albo miejsce): przewijamy do pierwszego komunikatu, żeby było go widać
+    private async Task PokazBrakiAsync()
+    {
+        if (model.Lat == 0) probaBezMiejsca++;
+        try { await JS.InvokeVoidAsync("tarcza.przewinDoBledu"); }
+        catch (JSException) { }
+    }
+
+    private int numerFormularza;
+    private Operacja? ostatnia;
+    private Operacja? oknoSms;
+
+    private Kategoria? Wybrana => kategorie?.FirstOrDefault(k => k.Id == model.KategoriaId);
+
+    // Karta "Zgłoś też: …" dla kategorii. Gdy ktoś jest w zagrożeniu życia, 112 pokazuje już ramka niżej – nie dublujemy.
+    private Kategoria? KartaDla(int kategoriaId, Odpowiedz? zagrozenieZycia)
+    {
+        var k = kategorie?.FirstOrDefault(x => x.Id == kategoriaId);
+        return k?.NumerSluzby == "112" && zagrozenieZycia == Odpowiedz.Tak ? null : k;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Kolejka.Zmiana += Odswiez;
+        Sesja.Zmiana += Odswiez;
+        await Sesja.InicjalizujAsync();
+        kategorie = await Ocenianie.KategorieAsync();
+        wszystkie = await Ocenianie.PobierzWszystkieAsync();
+    }
+
+    private void WybierzKategorie(int id)
+    {
+        model.KategoriaId = id;
+        SzukajPodobnych();
+    }
+
+    // Wywoływane przez WyborMiejsca (kliknięcie w mapę albo GPS)
+    private void UstawMiejsce((double Lat, double Lng, int? DokladnoscM) miejsce)
+    {
+        model.Lat = miejsce.Lat;
+        model.Lng = miejsce.Lng;
+        model.DokladnoscM = miejsce.DokladnoscM;
+        SzukajPodobnych();
+    }
+
+    private void SzukajPodobnych()
+    {
+        if (model.KategoriaId == 0 || model.Lat == 0)
+        {
+            podobne = new();
+            return;
+        }
+
+        var idPodobnych = OcenaZgloszen
+            .ZnajdzPodobne(model.KategoriaId, model.Lat, model.Lng, wszystkie.Select(w => w.Z))
+            .Select(z => z.Id)
+            .ToList();
+        podobne = idPodobnych.Select(id => wszystkie.First(w => w.Z.Id == id)).ToList();
+    }
+
+    private async Task DodajPlik()
+    {
+        przygotowuje = true;
+        bladPliku = null;
+        var (plik, blad) = await MediaLokalne.PrzygotujAsync(plikInput);
+        przygotowuje = false;
+        if (plik is not null) pliki.Add(plik);
+        bladPliku = blad;
+    }
+
+    private async Task UsunPlik(PlikLokalny p)
+    {
+        pliki.Remove(p);
+        await MediaLokalne.UsunAsync(p.Klucz);
+    }
+
+    // Potwierdzenie istniejącego zdarzenia – też przez kolejkę, więc działa offline
+    private async Task Potwierdz(ZgloszenieWidok w)
+    {
+        if (Sesja.Aktualny is null) return;
+        wysylanie = true;
+        var op = await Kolejka.ZapiszGlosAsync(w.Z.Id,
+            new NowaOcena { UzytkownikId = Sesja.Aktualny.Id, CzyPotwierdza = true },
+            $"Potwierdzenie: {w.Kategoria.Nazwa}");
+        wysylanie = false;
+
+        if (op.Status == StatusOperacji.Odrzucona)
+        {
+            Komunikaty.Pokaz(op.Blad ?? "Serwer odrzucił potwierdzenie.", "blad");
+            return;
+        }
+        Komunikaty.Pokaz(op.Status == StatusOperacji.Przyjeta
+            ? "Dziękujemy! Potwierdzenie dodane."
+            : "Potwierdzenie zapisane w telefonie – wyślemy je, gdy wróci internet.",
+            op.Status == StatusOperacji.Przyjeta ? "sukces" : "info");
+        Nav.NavigateTo($"zgloszenia/{w.Z.Id}");
+    }
+
+    private async Task Wyslij()
+    {
+        if (model.Lat == 0)
+        {
+            await PokazBrakiAsync();   // bez miejsca nie wysyłamy – przewijamy do mapy
+            return;
+        }
+        if (Sesja.Aktualny is null || Wybrana is not { } kategoria) return;
+
+        wysylanie = true;
+        model.AutorId = Sesja.Aktualny.Id;
+        model.DataObserwacji = DateTime.UtcNow;   // czas obserwacji z telefonu; serwer zapisze też swój czas odebrania
+        model.Opis = model.Opis.Trim();
+        model.Adres = string.IsNullOrWhiteSpace(model.Adres) ? null : model.Adres.Trim();
+
+        var op = await Kolejka.ZapiszZgloszenieAsync(model, pliki.ToList(), kategoria.Nazwa + (model.Adres is null ? "" : $", {model.Adres}"));
+        wysylanie = false;
+
+        if (op.Status == StatusOperacji.Przyjeta && op.IdSerwera is { } id)
+        {
+            Komunikaty.Pokaz(op.Dolaczono
+                ? "Dziękujemy! Dołączyliśmy Twoje zgłoszenie do istniejącego zdarzenia jako nową obserwację."
+                : "Zgłoszenie wysłane. Dziękujemy!");
+            pliki.Clear();   // pliki należą już do kolejki
+            Nav.NavigateTo($"zgloszenia/{id}");
+            return;
+        }
+
+        if (op.Status == StatusOperacji.Odrzucona)
+        {
+            Komunikaty.Pokaz(op.Blad ?? "Serwer odrzucił zgłoszenie.", "blad");
+        }
+        else
+        {
+            Komunikaty.Pokaz("Brak internetu – zgłoszenie zapisane w telefonie.", "info");
+            if (model.ZagrozenieZycia == Odpowiedz.Tak) oknoSms = op;   // pilne: od razu proponujemy SMS
+        }
+
+        // Czyścimy formularz na kolejne zgłoszenie (pliki przejęła kolejka)
+        ostatnia = op;
+        model = new();
+        pliki.Clear();
+        podobne = new();
+        probowanoWyslac = false;
+        numerFormularza++;
+
+        // pokazujemy kartę "Zapisano w telefonie" na górze strony
+        try { await JS.InvokeVoidAsync("scrollTo", 0, 0); }
+        catch (JSException) { }
+    }
+
+    private void Odswiez() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Kolejka.Zmiana -= Odswiez;
+        Sesja.Zmiana -= Odswiez;
+        // Pliki dodane, ale niewysłane – sprzątamy z pamięci telefonu
+        foreach (var p in pliki) _ = MediaLokalne.UsunAsync(p.Klucz);
+    }
+}
