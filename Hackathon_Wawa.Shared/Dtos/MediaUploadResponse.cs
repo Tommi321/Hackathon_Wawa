@@ -1,9 +1,6 @@
-﻿using System.ComponentModel.DataAnnotations;
-
-namespace Hackathon_Wawa.Shared.Dtos;
+﻿namespace Hackathon_Wawa.Shared.Dtos;
 
 public record MediaUploadResponse
 {
-    [Required, Url]
-    public required string PhotoUrl { get; init; }
+    public string Url { get; init; } = string.Empty;
 }

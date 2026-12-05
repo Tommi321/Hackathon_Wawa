@@ -1,19 +1,9 @@
-﻿using System;
-using System.ComponentModel.DataAnnotations;
-
-namespace Hackathon_Wawa.Shared.Dtos;
+﻿namespace Hackathon_Wawa.Shared.Dtos;
 
 public record CategoryDto
 {
-    [Range(1, int.MaxValue)]
-    public required int Id { get; init; }
-
-    [Required, StringLength(50)]
-    public required string Name { get; init; }
-
-    [Required, StringLength(50)]
-    public required string IconKey { get; init; }
-
-    [Range(1, 1440)]
-    public required int DefaultTtlMinutes { get; init; }
+    public int Id { get; init; }
+    public string Name { get; init; } = string.Empty;
+    public string IconKey { get; init; } = string.Empty;
+    public int DefaultTtlMinutes { get; init; }
 }
