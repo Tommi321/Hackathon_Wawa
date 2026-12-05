@@ -1,0 +1,30 @@
+@* Pokazywana zamiast formularza, gdy konto nie ma potwierdzonej tożsamości.
+   Zgłaszać i oceniać mogą tylko zweryfikowane osoby (decyzja zespołu, reguła także na serwerze). *@
+@inject SesjaService Sesja
+
+<div class="bramka-weryfikacji">
+    <span class="weryfikacja-ikona"><i class="bi bi-shield-lock-fill"></i></span>
+    <h2>@Tytul</h2>
+    <p>
+        @(OcenaZgloszen.PowodBlokadyZglaszania(Sesja.Aktualny) ?? "")
+        To jednorazowy krok – chroni mapę przed trollami i farmami fałszywych kont.
+    </p>
+    @if (Sesja.Aktualny?.Status != StatusKonta.Zablokowane)
+    {
+        <a class="btn-t" href="@Adres">
+            <i class="bi bi-person-check-fill"></i> Potwierdź tożsamość
+        </a>
+    }
+    <div class="ramka-112">
+        <i class="bi bi-telephone-fill"></i>
+        <div><strong>W zagrożeniu życia nie czekaj.</strong> Dzwoń pod 112 – Tarcza nie powiadamia służb.</div>
+        <a href="tel:112" class="btn-t btn-t-alarm btn-t-maly">112</a>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Tytul { get; set; } = "Zgłaszanie wymaga potwierdzenia tożsamości";
+    [Parameter] public string? Powrot { get; set; }
+
+    private string Adres => Powrot is null ? "weryfikacja" : $"weryfikacja?powrot={Powrot}";
+}

@@ -1,0 +1,39 @@
+@* "Gdzie jeszcze to zgłosić" – Tarcza nie powiadamia służb, więc podpowiadamy właściwy numer
+   (np. awaria prądu -> 991, pogotowie energetyczne łączy z operatorem sieci z danego terenu).
+   Dane z tabeli Kategoria: NumerSluzby, NazwaSluzby, WskazowkaSluzby. Link tel: działa bez internetu. *@
+@if (Kategoria is { } k && (k.NumerSluzby is not null || k.WskazowkaSluzby is not null))
+{
+    <div class="karta-sluzby @(Alarmowy ? "karta-sluzby-alarm" : "")" role="note">
+        <i class="bi @(k.NumerSluzby is null ? "bi-info-circle" : "bi-telephone-forward")" aria-hidden="true"></i>
+        <div>
+            <strong>@Tytul</strong>
+            @if (k.WskazowkaSluzby is not null)
+            {
+                <span>@k.WskazowkaSluzby</span>
+            }
+            @if (k.NumerSluzby is not null)
+            {
+                <a href="@AdresTel" class="btn-t btn-t-maly @(Alarmowy ? "btn-t-alarm" : "")">
+                    <i class="bi bi-telephone-fill" aria-hidden="true"></i> Zadzwoń @k.NumerSluzby
+                </a>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public Kategoria? Kategoria { get; set; }
+
+    private bool Alarmowy => Kategoria?.NumerSluzby == "112";
+
+    private string AdresTel => "tel:" + (Kategoria?.NumerSluzby ?? "").Replace(" ", "");
+
+    private string Tytul => Kategoria switch
+    {
+        null => "",
+        { NumerSluzby: null } => "Dobrze wiedzieć",
+        { NumerSluzby: "112" } => "Zadzwoń pod 112",
+        { NazwaSluzby: { } nazwa } k => $"Zgłoś też: {nazwa} – {k.NumerSluzby}",   // twarde spacje: numer nie spada sam do nowej linii
+        { } k => $"Zgłoś też pod numer {k.NumerSluzby}"
+    };
+}

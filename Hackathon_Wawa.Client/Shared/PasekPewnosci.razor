@@ -1,0 +1,20 @@
+@* Wiarygodność zdarzenia (Confidence Score 0–100). To punktacja, nie prawdopodobieństwo. *@
+<div class="pewnosc @(Duzy ? "pewnosc-duza" : "")" title="Wiarygodność @Wartosc/100 – punktacja, nie prawdopodobieństwo@(Tymczasowa ? " (szacunek offline)" : "")">
+    <div class="pasek" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@Wartosc" aria-label="Wiarygodność">
+        <div class="pasek-wypelnienie @Klasa" style="width: @(Math.Clamp(Wartosc, 0, 100))%"></div>
+    </div>
+    <span class="pewnosc-liczba">@(Tymczasowa ? "~" : "")@Wartosc<small>/100</small></span>
+</div>
+
+@code {
+    [Parameter] public int Wartosc { get; set; }
+    [Parameter] public bool Duzy { get; set; }
+    [Parameter] public bool Tymczasowa { get; set; }
+
+    private string Klasa => Wartosc switch
+    {
+        >= OcenaZgloszen.ProgWysokiejPewnosci => "pewna",
+        >= 30 => "srednia",
+        _ => "niska"
+    };
+}

@@ -1,0 +1,43 @@
+@* Wyświetla powiadomienia w prawym dolnym rogu. Jest raz w MainLayout.
+   Strony wysyłają je przez PowiadomieniaService.Pokaz("..."). *@
+@inject PowiadomieniaService Serwis
+@implements IDisposable
+
+<div class="powiadomienia" role="status" aria-live="polite">
+    @foreach (var p in lista)
+    {
+        <div class="powiadomienie powiadomienie-@p.Typ" @key="p.Id">
+            <i class="bi @Ikona(p.Typ)"></i>
+            <span>@p.Tekst</span>
+            <button class="btn-close" aria-label="Zamknij powiadomienie" @onclick="() => lista.Remove(p)"></button>
+        </div>
+    }
+</div>
+
+@code {
+    private readonly List<Powiadomienie> lista = new();
+
+    protected override void OnInitialized() => Serwis.NowePowiadomienie += Dodaj;
+
+    private static string Ikona(string typ) => typ switch
+    {
+        "sukces" => "bi-check-circle-fill",
+        "blad" => "bi-exclamation-octagon-fill",
+        _ => "bi-info-circle-fill"
+    };
+
+    private void Dodaj(Powiadomienie p)
+    {
+        _ = InvokeAsync(async () =>
+        {
+            lista.Add(p);
+            StateHasChanged();
+
+            await Task.Delay(4500); // po chwili znika samo
+            lista.Remove(p);
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose() => Serwis.NowePowiadomienie -= Dodaj;
+}

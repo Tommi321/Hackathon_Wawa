@@ -1,0 +1,298 @@
+@page "/konto"
+@inject IDaneService Dane
+@inject SesjaService Sesja
+@inject KolejkaOfflineService Kolejka
+@inject PowiadomieniaService Komunikaty
+@inject IJSRuntime JS
+@implements IDisposable
+
+<PageTitle>Konto i alerty SMS – Tarcza</PageTitle>
+
+<header class="naglowek-strony">
+    <div>
+        <h1>Konto i alerty SMS</h1>
+        <p class="podtytul">
+            Przy klęsce żywiołowej internet często pada pierwszy, a sieć komórkowa działa dłużej.
+            Dlatego poważne, potwierdzone zagrożenia w Twojej okolicy wyślemy też SMS-em.
+        </p>
+    </div>
+</header>
+
+@if (Sesja.Aktualny is not { } ja)
+{
+    <Ladowanie />
+}
+else
+{
+    <section class="panel mb-4 panel-tozsamosc">
+        <span class="weryfikacja-ikona @(ja.TozsamoscPotwierdzona ? "ok" : "")">
+            <i class="bi @(ja.TozsamoscPotwierdzona ? "bi-patch-check-fill" : "bi-shield-lock-fill")"></i>
+        </span>
+        <div>
+            <h2 class="mb-1">Tożsamość @(ja.TozsamoscPotwierdzona ? "potwierdzona" : "niepotwierdzona")</h2>
+            @if (ja.TozsamoscPotwierdzona)
+            {
+                <p class="cichy mb-0">
+                    @Weryfikacja.NazwaMetody(ja.MetodaWeryfikacji)@(ja.DataWeryfikacji is { } d ? $" · {d.DataIGodzina()}" : "").
+                    Możesz zgłaszać i oceniać zagrożenia. Nie przechowujemy Twoich danych z dowodu.
+                </p>
+            }
+            else
+            {
+                <p class="cichy mb-0">Bez potwierdzenia możesz oglądać mapę i dostawać alerty, ale nie możesz zgłaszać ani oceniać.</p>
+            }
+        </div>
+        @if (!ja.TozsamoscPotwierdzona)
+        {
+            <a class="btn-t" href="weryfikacja"><i class="bi bi-person-check-fill"></i> Potwierdź</a>
+        }
+    </section>
+
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <section class="panel h-100">
+                <h2><span class="krok">1</span> Potwierdź numer telefonu</h2>
+                <p class="cichy">
+                    Numer służy tylko do alertów SMS i zgłoszeń SMS-em. Inni go nie widzą. Potwierdzony numer daje też większą wagę Twoim głosom.
+                </p>
+
+                @if (konto?.TelefonZweryfikowany == true)
+                {
+                    <p class="okno-sukces"><i class="bi bi-patch-check-fill"></i> Numer potwierdzony: <strong>@konto.Telefon</strong></p>
+                }
+                else if (!czekaNaKod)
+                {
+                    <label class="form-label" for="telefon">Numer telefonu</label>
+                    <div class="d-flex gap-2">
+                        <span class="prefiks">+48</span>
+                        <input id="telefon" class="form-control" inputmode="tel" maxlength="11" placeholder="9 cyfr" @bind="telefon" />
+                        <button type="button" class="btn-t" @onclick="WyslijKod" disabled="@pracuje">Wyślij kod</button>
+                    </div>
+                }
+                else
+                {
+                    <label class="form-label" for="kod">Kod z SMS-a</label>
+                    <div class="d-flex gap-2">
+                        <input id="kod" class="form-control" inputmode="numeric" maxlength="6" @bind="kod" />
+                        <button type="button" class="btn-t" @onclick="PotwierdzKod" disabled="@pracuje">Potwierdź</button>
+                        <button type="button" class="btn-t-tekst" @onclick="() => czekaNaKod = false">Zmień numer</button>
+                    </div>
+                    @if (kodDemo is not null)
+                    {
+                        <p class="cichy male mt-2"><i class="bi bi-info-circle"></i> Demo: SMS-a nie wysyłamy naprawdę. Twój kod to <strong>@kodDemo</strong>.</p>
+                    }
+                }
+
+                <h2 class="mt-4"><span class="krok">2</span> Alerty SMS w Twojej okolicy</h2>
+                <ul class="jak-dziala">
+                    <li>Tylko <strong>potwierdzone</strong> lub zweryfikowane zagrożenia P1 i P2 – plotka nie wywoła paniki SMS-em.</li>
+                    <li>Bez powtórzeń. Drugi SMS tylko wtedy, gdy zagrożenie stanie się poważniejsze.</li>
+                    <li>Bez linków (chroni przed podszywaniem się). Treść bez polskich liter, żeby zmieściła się w jednym SMS-ie.</li>
+                </ul>
+
+                <label class="form-check form-switch mt-2">
+                    <input class="form-check-input" type="checkbox" role="switch" @bind="alertySms" disabled="@(konto?.TelefonZweryfikowany != true)" />
+                    <span class="form-check-label">Wysyłaj mi alerty SMS</span>
+                </label>
+
+                @if (alertySms)
+                {
+                    <p class="form-label mt-3 mb-1">Środek obszaru (np. dom albo praca)</p>
+                    <WyborMiejsca Lat="obszarLat ?? 0" Lng="obszarLng ?? 0" MiejsceWybrane="UstawObszar" />
+                    <label class="form-label mt-3" for="promien">Promień</label>
+                    <select id="promien" class="form-select" @bind="promienKm">
+                        @foreach (var km in new[] { 1.0, 2.0, 3.0, 5.0, 10.0 })
+                        {
+                            <option value="@km">@km.Liczba() km</option>
+                        }
+                    </select>
+                    <p class="cichy male mt-2">
+                        <i class="bi bi-shield-lock"></i> Zapisujemy tylko ten obszar – nie śledzimy, gdzie jesteś.
+                    </p>
+                }
+
+                <button type="button" class="btn-t mt-3" @onclick="ZapiszAlerty" disabled="@(pracuje || konto?.TelefonZweryfikowany != true)">
+                    <i class="bi bi-save"></i> Zapisz ustawienia alertów
+                </button>
+                @if (Dane.BramkaSmsDemo)
+                {
+                    <p class="cichy male mt-2">Demo: wysłane SMS-y zobaczysz po kliknięciu przycisku z ikoną telefonu na dole ekranu.</p>
+                }
+            </section>
+        </div>
+
+        <div class="col-lg-6">
+            <section class="panel mb-4">
+                <h2>Powiadomienia w telefonie</h2>
+                <p class="cichy">
+                    Alerty zbliżeniowe („podtopienie 200 m przed Tobą”) liczymy w telefonie z GPS – działają też bez internetu.
+                    Zgoda na powiadomienia pozwala ostrzec Cię, gdy aplikacja jest w tle.
+                </p>
+                <p>
+                    Stan: <strong>@NazwaZgody(zgoda)</strong>
+                </p>
+                @if (zgoda == "default")
+                {
+                    <button type="button" class="btn-t-jasny" @onclick="ProsOZgode"><i class="bi bi-bell"></i> Zezwól na powiadomienia</button>
+                }
+                <p class="cichy male mt-2 mb-0">
+                    Wymaga https (albo localhost) i zainstalowania aplikacji na ekranie głównym. Powiadomienia push z serwera
+                    (gdy aplikacja jest zamknięta) to zadanie backendu.
+                </p>
+            </section>
+
+            <section class="panel mb-4">
+                <h2>Twoja wiarygodność</h2>
+                <PasekPewnosci Wartosc="ja.PunktyWiarygodnosci" Duzy="true" />
+                <ul class="jak-dziala mt-2">
+                    <li>Waga Twojego głosu: <strong>@OcenaZgloszen.WagaGlosu(ja, DateTime.UtcNow).Liczba()</strong> (od 0,1 do 0,6; moderator 0,9).</li>
+                    <li>Trafne zgłoszenie: +@OcenaZgloszen.PunktyZaPrawdziweZgloszenie pkt, fałszywe: @OcenaZgloszen.PunktyZaFalszyweZgloszenie pkt.</li>
+                    <li>Nowe konto nie jest z góry niewiarygodne. Żeby jednak farma kont nie mogła „potwierdzić” fałszywki,
+                        głosy nowych kont razem dają najwyżej @((int)(OcenaZgloszen.LimitNowychKont * 100)) pkt wiarygodności zdarzenia.</li>
+                    <li>Rola: @ja.Rola.Nazwa() · status: @ja.Status.Nazwa() · konto od @ja.DataRejestracji.DataIGodzina()</li>
+                </ul>
+            </section>
+
+            <section class="panel">
+                <h2>Prywatność</h2>
+                <ul class="jak-dziala mb-0">
+                    <li>Inni nie widzą Twojego nicku ani numeru – tylko „Mieszkaniec” i poziom wiarygodności.</li>
+                    <li>Twoja pozycja GPS nie wychodzi z telefonu (poza miejscem, które sam zgłaszasz).</li>
+                    <li>Zgłoszenia o osobach potrzebujących pomocy pokazujemy innym tylko w przybliżeniu (ok. 200 m).</li>
+                    <li>Ze zdjęć usuwamy ukryte dane (np. współrzędne z aparatu).</li>
+                </ul>
+            </section>
+        </div>
+    </div>
+}
+
+@code {
+    private KontoUzytkownika? konto;
+    private string telefon = "";
+    private string kod = "";
+    private string? kodDemo;
+    private bool czekaNaKod;
+    private bool pracuje;
+    private bool alertySms;
+    private double? obszarLat;
+    private double? obszarLng;
+    private double promienKm = 2;
+    private string zgoda = "brak";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Sesja.Zmiana += ZmianaUzytkownika;
+        await Sesja.InicjalizujAsync();
+        await WczytajAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            zgoda = await JS.InvokeAsync<string>("tarcza.stanPowiadomien");
+            StateHasChanged();
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    private async Task WczytajAsync()
+    {
+        czekaNaKod = false;
+        kodDemo = null;
+        kod = "";
+        await Wykonaj(async () =>
+        {
+            konto = await Dane.PobierzKontoAsync();
+            alertySms = konto.AlertySms;
+            obszarLat = konto.ObszarLat;
+            obszarLng = konto.ObszarLng;
+            promienKm = konto.ObszarPromienKm;
+        });
+    }
+
+    private Task WyslijKod() => Wykonaj(async () =>
+    {
+        kodDemo = await Dane.WyslijKodSmsAsync(telefon);
+        czekaNaKod = true;
+        Komunikaty.Pokaz("Wysłaliśmy kod SMS-em.", "info");
+    });
+
+    private Task PotwierdzKod() => Wykonaj(async () =>
+    {
+        konto = await Dane.PotwierdzKodSmsAsync(kod.Trim());
+        czekaNaKod = false;
+        kodDemo = null;
+        await Sesja.OdswiezAsync();   // potwierdzony numer zmienia wagę głosu
+        Komunikaty.Pokaz("Numer potwierdzony.");
+    });
+
+    private void UstawObszar((double Lat, double Lng, int? DokladnoscM) miejsce)
+    {
+        obszarLat = miejsce.Lat;
+        obszarLng = miejsce.Lng;
+    }
+
+    private Task ZapiszAlerty() => Wykonaj(async () =>
+    {
+        konto = await Dane.ZapiszAlertyAsync(new UstawieniaAlertow
+        {
+            AlertySms = alertySms,
+            ObszarLat = obszarLat,
+            ObszarLng = obszarLng,
+            ObszarPromienKm = promienKm
+        });
+        Komunikaty.Pokaz(alertySms ? "Alerty SMS włączone." : "Alerty SMS wyłączone.");
+    });
+
+    private async Task ProsOZgode()
+    {
+        try { zgoda = await JS.InvokeAsync<string>("tarcza.prosOPowiadomienia"); }
+        catch (JSException) { }
+    }
+
+    private static string NazwaZgody(string z) => z switch
+    {
+        "granted" => "włączone",
+        "denied" => "zablokowane (zmień w ustawieniach przeglądarki)",
+        "default" => "jeszcze nie pytaliśmy",
+        _ => "ta przeglądarka nie obsługuje powiadomień"
+    };
+
+    // Wspólna obsługa błędów: komunikaty z serwera i brak internetu
+    private async Task Wykonaj(Func<Task> akcja)
+    {
+        pracuje = true;
+        try
+        {
+            await akcja();
+        }
+        catch (InvalidOperationException ex)
+        {
+            Komunikaty.Pokaz(ex.Message, "blad");
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            Komunikaty.Pokaz(ex.Message, "blad");
+        }
+        catch (HttpRequestException)
+        {
+            Komunikaty.Pokaz("Ustawienia konta wymagają internetu.", "blad");
+        }
+        finally
+        {
+            pracuje = false;
+        }
+    }
+
+    private void ZmianaUzytkownika() => InvokeAsync(async () =>
+    {
+        await WczytajAsync();
+        StateHasChanged();
+    });
+
+    public void Dispose() => Sesja.Zmiana -= ZmianaUzytkownika;
+}

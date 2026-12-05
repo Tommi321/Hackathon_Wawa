@@ -1,0 +1,41 @@
+@* DEMO: przełączanie użytkownika (mieszkaniec / moderator / troll / farma kont) zamiast prawdziwego logowania. *@
+@inject SesjaService Sesja
+@inject NavigationManager Nav
+@implements IDisposable
+
+<label class="wybor-uzytkownika">
+    <span>Zalogowano jako</span>
+    <select class="form-select form-select-sm" value="@(Sesja.Aktualny?.Id ?? 0)" @onchange="Zmien" aria-label="Wybierz użytkownika">
+        @foreach (var u in Sesja.Wszyscy)
+        {
+            <option value="@u.Id">@u.Nick@(Opis(u))</option>
+        }
+    </select>
+</label>
+
+@code {
+    protected override void OnInitialized() => Sesja.Zmiana += Odswiez;
+
+    private static string Opis(Uzytkownik u)
+    {
+        if (u.Rola != Rola.Mieszkaniec) return $" ({u.Rola.Nazwa()})";
+        if (!u.TozsamoscPotwierdzona) return " (bez weryfikacji tożsamości)";
+        if (u.Status == StatusKonta.Duch) return " (konto uśpione)";
+        if (OcenaZgloszen.CzyNoweKonto(u, DateTime.UtcNow)) return " (nowe konto)";
+        return "";
+    }
+
+    private async Task Zmien(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var id))
+        {
+            await Sesja.ZalogujJakoAsync(id);
+            // Panel moderacji znika z menu dla mieszkańca – wracamy wtedy na mapę
+            if (!Sesja.CzyModerator && Nav.Uri.Contains("/moderacja")) Nav.NavigateTo("");
+        }
+    }
+
+    private void Odswiez() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Sesja.Zmiana -= Odswiez;
+}
