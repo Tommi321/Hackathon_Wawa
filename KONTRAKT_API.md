@@ -32,7 +32,7 @@ endpointy opisane niżej, a we froncie zmienia się jedną linijkę w `Hackathon
    ```powershell
    dotnet add Hackathon_Wawa/Hackathon_Wawa.Api.csproj reference Tarcza.Wspolne/Tarcza.Wspolne.csproj
    ```
-   Uwaga: gałąź `KacperBackEnd` ma na razie inny, prostszy kontrakt (`Hackathon_Wawa.Shared/Dtos`,
+   Uwaga: API w `main` ma na razie inny, prostszy kontrakt (`Hackathon_Wawa.Shared/Dtos`,
    `api/reports`) – patrz sekcja „Do ustalenia z backendem” w README.
 2. **Używaj klas z `Tarcza.Wspolne`**, nie twórz własnych DTO – wtedy JSON zgadza się co do litery:
    - `Modele/` – encje (`Uzytkownik`, `Kategoria`, `ObiektKrytyczny`, `Zgloszenie`, `Obserwacja`, `Ocena`, `Media`, …), enumy i DTO,

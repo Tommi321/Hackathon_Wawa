@@ -2,7 +2,7 @@
 
 > Do nauki przed hackathonem. Najpierw sekcje 1, 9 i 10 (to, co powiecie jury), potem reszta.
 > W Visual Studio podgląd Markdown włączysz przyciskiem „Podgląd” nad plikiem.
-> **W repozytorium Hackathon_Wawa (gałąź frontend-tarcza):** frontend `Tarcza` leży w folderze `Hackathon_Wawa.Client`,
+> **W repozytorium Hackathon_Wawa:** frontend `Tarcza` leży w folderze `Hackathon_Wawa.Client`,
 > wspólne modele w `Tarcza.Wspolne`. Rozwiązanie do otwarcia: `Tarcza.slnx`.
 
 ---

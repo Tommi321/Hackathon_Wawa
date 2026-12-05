@@ -9,16 +9,15 @@ Osoby w pobliżu potwierdzają zgłoszenia albo im zaprzeczają, a moderator je 
 Mapa i ostrzeżenia są dla wszystkich. Działa też **bez internetu**: kolejka w telefonie, alerty z GPS,
 zgłoszenia i ostrzeżenia **SMS-em**.
 
-## Ta gałąź (`frontend-tarcza`) w repozytorium Hackathon_Wawa
+## Frontend Tarcza w repozytorium Hackathon_Wawa
 
-- **Zmienia tylko** `Hackathon_Wawa.Client`: pusty szablon MAUI zastąpiony frontendem Tarcza (Blazor WebAssembly + PWA).
-- **Dodaje** `Tarcza.Wspolne` (modele i logika frontendu), `Tarcza.slnx` i dokumentację.
-- **Nie rusza** `Hackathon_Wawa` (API), `Hackathon_Wawa.Shared` (DTO), `Hackathon_Wawa.slnx` ani `.gitignore` –
-  scalenie z `main` i z gałęzią backendu nie powinno dać konfliktów.
+- `Hackathon_Wawa.Client` – frontend Tarcza (Blazor WebAssembly + PWA), zastąpił pusty szablon MAUI.
+- `Tarcza.Wspolne` – modele i logika frontendu (gotowe do użycia też w API), `Tarcza.slnx` – wszystkie projekty.
+- `Hackathon_Wawa` (API) i `Hackathon_Wawa.Shared` (DTO) to część backendu – frontend ich nie zmienia.
 
 **Do ustalenia z backendem (ważne):** frontend mówi kontraktem z [KONTRAKT_API.md](KONTRAKT_API.md)
-(`api/kategorie`, `api/zgloszenia`, `api/zgloszenia/{id}/oceny`, weryfikacja, moderacja, SMS…), a gałąź
-`KacperBackEnd` ma na razie prostszy kontrakt z `Hackathon_Wawa.Shared/Dtos` (`api/categories`,
+(`api/kategorie`, `api/zgloszenia`, `api/zgloszenia/{id}/oceny`, weryfikacja, moderacja, SMS…), a API
+w `main` ma na razie prostszy kontrakt z `Hackathon_Wawa.Shared/Dtos` (`api/categories`,
 `api/reports`, `api/reports/{guid}/vote`). Do wyboru: API przechodzi na kontrakt z KONTRAKT_API.md
 (modele z `Tarcza.Wspolne`), albo front dostaje warstwę tłumaczącą w `Services/ApiDaneService.cs`.
 Do tego czasu front działa w trybie `Fake` (symulowany serwer w przeglądarce).
