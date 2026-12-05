@@ -1,8 +1,15 @@
-﻿using System;
+﻿using System.ComponentModel.DataAnnotations;
 
-public class Class1
+namespace Hackathon_Wawa.Shared.Dtos;
+
+public record AuthResponse
 {
-	public Class1()
-	{
-	}
+    [Required]
+    public required string Token { get; init; }
+
+    [Required, StringLength(30)]
+    public required string Username { get; init; }
+
+    public required bool IsVerified { get; init; }
 }
+

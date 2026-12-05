@@ -1,8 +1,10 @@
 ﻿using System;
+using System.Text.Json.Serialization;
 
-public class Class1
+namespace Hackathon_Wawa.Shared.Dtos;
+
+public record VoteRequest
 {
-	public Class1()
-	{
-	}
+    [JsonRequired]
+    public required bool IsConfirmed { get; init; }
 }

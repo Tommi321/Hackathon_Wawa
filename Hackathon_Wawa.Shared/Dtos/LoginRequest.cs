@@ -1,8 +1,14 @@
-﻿using System;
+﻿using System.ComponentModel.DataAnnotations;
+using System;
 
-public class Class1
+namespace Hackathon_Wawa.Shared.Dtos;
+
+public record LoginRequest
 {
-	public Class1()
-	{
-	}
+    [Required(ErrorMessage = "Email jest wymagany.")]
+    [EmailAddress(ErrorMessage = "Niepoprawny format adresu email.")]
+    public required string Email { get; init; }
+
+    [Required(ErrorMessage = "Hasło jest wymagane.")]
+    public required string Password { get; init; }
 }

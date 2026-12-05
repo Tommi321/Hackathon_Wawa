@@ -1,8 +1,9 @@
-﻿using System;
+﻿using System.ComponentModel.DataAnnotations;
 
-public class Class1
+namespace Hackathon_Wawa.Shared.Dtos;
+
+public record MediaUploadResponse
 {
-	public Class1()
-	{
-	}
+    [Required, Url]
+    public required string PhotoUrl { get; init; }
 }
