@@ -1,0 +1,49 @@
+@* Alert zbliżeniowy na górze ekranu ("Uwaga: podtopienie 200 m przed Tobą. Informacja niezweryfikowana").
+   Liczony w telefonie (AlertyService) – działa też bez internetu, na ostatnio zapisanych strefach. *@
+@inject AlertyService Alerty
+@inject NavigationManager Nav
+@implements IDisposable
+
+@if (Alerty.Aktualny is { } a && !OgladaszTo(a.ZgloszenieId))
+{
+    <div class="baner-alertu @a.Poziom.Klasa() @a.Status.Klasa()" role="alert" aria-live="assertive">
+        <i class="bi @(a.WStrefie ? "bi-sign-stop-fill" : "bi-exclamation-triangle-fill") baner-ikona" aria-hidden="true"></i>
+        <div class="baner-tresc">
+            <strong>@a.Tytul</strong>
+            <span>@a.Tresc</span>
+            <span class="baner-meta">
+                <Plakietki Poziom="a.Poziom" Status="a.Status" Krotko="true" />
+                @if (a.Inne > 0)
+                {
+                    <span>+ @a.Inne @(a.Inne == 1 ? "inne zagrożenie" : "inne zagrożenia") w pobliżu</span>
+                }
+            </span>
+        </div>
+        <div class="baner-akcje">
+            <a class="btn-t-jasny" href="zgloszenia/@a.ZgloszenieId">Szczegóły</a>
+            <button type="button" class="btn-t-jasny" @onclick="Alerty.Odrzuc">Rozumiem</button>
+        </div>
+    </div>
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        Alerty.Zmiana += Odswiez;
+        Nav.LocationChanged += ZmianaStrony;
+    }
+
+    // Na stronie tego samego zdarzenia baner tylko by zasłaniał – użytkownik właśnie je ogląda
+    private bool OgladaszTo(int id) =>
+        Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].TrimEnd('/') == $"zgloszenia/{id}";
+
+    private void ZmianaStrony(object? s, LocationChangedEventArgs e) => Odswiez();
+
+    private void Odswiez() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Alerty.Zmiana -= Odswiez;
+        Nav.LocationChanged -= ZmianaStrony;
+    }
+}
