@@ -1,8 +1,10 @@
-﻿using System;
+﻿namespace Hackathon_Wawa.Shared.Dtos;
 
-public class Class1
+public record CreateReportRequest
 {
-	public Class1()
-	{
-	}
+    public int CategoryId { get; init; }
+    public double Latitude { get; init; }
+    public double Longitude { get; init; }
+    public string Description { get; init; } = string.Empty;
+    public string? PhotoUrl { get; init; }
 }

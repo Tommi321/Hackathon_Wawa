@@ -1,8 +1,9 @@
-﻿using System;
+﻿namespace Hackathon_Wawa.Shared.Dtos;
 
-public class Class1
+public record CategoryDto
 {
-	public Class1()
-	{
-	}
+    public int Id { get; init; }
+    public string Name { get; init; } = string.Empty;
+    public string IconKey { get; init; } = string.Empty;
+    public int DefaultTtlMinutes { get; init; }
 }

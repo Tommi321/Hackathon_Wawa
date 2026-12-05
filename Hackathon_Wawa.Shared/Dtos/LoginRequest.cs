@@ -1,8 +1,7 @@
-﻿using System;
+﻿namespace Hackathon_Wawa.Shared.Dtos;
 
-public class Class1
+public record LoginRequest
 {
-	public Class1()
-	{
-	}
+    public string Email { get; init; } = string.Empty;
+    public string Password { get; init; } = string.Empty;
 }

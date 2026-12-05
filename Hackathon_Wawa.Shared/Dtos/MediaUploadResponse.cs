@@ -1,8 +1,6 @@
-﻿using System;
+﻿namespace Hackathon_Wawa.Shared.Dtos;
 
-public class Class1
+public record MediaUploadResponse
 {
-	public Class1()
-	{
-	}
+    public string Url { get; init; } = string.Empty;
 }

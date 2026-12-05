@@ -1,8 +1,9 @@
-﻿using System;
+﻿namespace Hackathon_Wawa.Shared.Dtos;
 
-public class Class1
+public record AuthResponse
 {
-	public Class1()
-	{
-	}
+    public string Token { get; init; } = string.Empty;
+    public string Username { get; init; } = string.Empty;
+    public string Email { get; init; } = string.Empty;
+    public DateTime ExpiresAt { get; init; }
 }

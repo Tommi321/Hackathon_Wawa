@@ -1,8 +1,6 @@
-﻿using System;
+﻿namespace Hackathon_Wawa.Shared.Dtos;
 
-public class Class1
+public record VoteRequest
 {
-	public Class1()
-	{
-	}
+    public bool IsConfirmed { get; init; }
 }
