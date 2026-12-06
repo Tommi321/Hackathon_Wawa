@@ -26,12 +26,20 @@
     [Parameter] public bool Podazaj { get; set; }
     [Parameter] public string Wysokosc { get; set; } = "460px";
 
+    // Radar rozchodzenia się kryzysu: stożki predykcji i symulowani mieszkańcy (RadarService)
+    [Parameter] public IReadOnlyList<Zjawisko> Zjawiska { get; set; } = [];
+    [Parameter] public IReadOnlyList<OsobaSymulowana> Osoby { get; set; } = [];
+    [Parameter] public int Dopasowanie { get; set; }   // zmiana = przybliż mapę do zjawisk
+
     private readonly string id = "mapa-" + Guid.NewGuid().ToString("N");
     private bool gotowa;
     private bool niedostepna;
     private string? wyslanyPodpis;
     private Pozycja? wyslanaPozycja;
     private bool wyslanoPozycje;
+    private IReadOnlyList<Zjawisko>? wyslaneZjawiska;
+    private IReadOnlyList<OsobaSymulowana>? wyslaneOsoby;
+    private int wyslaneDopasowanie;
 
     // JavaScript można wołać dopiero PO narysowaniu – dlatego OnAfterRenderAsync.
     // Dane wysyłamy tylko, gdy się zmieniły (pozycja w trakcie marszu zmienia się co sekundę).
@@ -70,6 +78,16 @@
                     symulowana = Pozycja.Symulowana
                 };
                 await JS.InvokeVoidAsync("tarcza.ustawPozycje", id, p, Podazaj);
+            }
+
+            // RadarService podmienia listy przy każdym przeliczeniu – wystarczy porównać referencje
+            if (!ReferenceEquals(Zjawiska, wyslaneZjawiska) || !ReferenceEquals(Osoby, wyslaneOsoby) || Dopasowanie != wyslaneDopasowanie)
+            {
+                bool dopasuj = Dopasowanie != wyslaneDopasowanie && Zjawiska.Count > 0;
+                wyslaneZjawiska = Zjawiska;
+                wyslaneOsoby = Osoby;
+                wyslaneDopasowanie = Dopasowanie;
+                await JS.InvokeVoidAsync("tarcza.ustawRadar", id, RadarJs(dopasuj));
             }
         }
         catch (JSException)
@@ -121,6 +139,35 @@
             kategoria = Kategorie.FirstOrDefault(k => k.Id == o.Zgloszenie.KategoriaId)?.Nazwa ?? "Zgłoszenie",
             status = o.Status.Nazwa() + (o.WyslanoSms ? " · wysłano SMS" : "")
         });
+
+    private object RadarJs(bool dopasuj) => new
+    {
+        zjawiska = Zjawiska.Select(z => new
+        {
+            id = z.Id,
+            nazwa = z.Typ.Nazwa(),
+            azymut = Math.Round(z.Azymut),
+            predkosc = (z.PredkoscMs * 3.6).ToString("0.0", System.Globalization.CultureInfo.GetCultureInfo("pl-PL")) + " km/h",
+            kierunek = GeoRadar.Kierunek(z.Azymut),
+            pewnosc = (int)Math.Round(z.Pewnosc * 100),
+            symulowane = z.Symulowane,
+            uzasadnienie = z.Uzasadnienie,
+            czolo = new[] { z.Pozycja.Lat, z.Pozycja.Lng },
+            wektor = Wspolrzedne(GeoRadar.Przesun(z.Pozycja, z.Azymut, z.PredkoscMs * 15 * 60)),   // dokąd czoło dojdzie w 15 min
+            stozki = z.Stozki.Select(s => new { minuty = s.Minuty, obrys = s.Obrys.Select(Wspolrzedne) }),
+            slad = z.Odczyty.Select((o, i) => new
+            {
+                lat = o.Miejsce.Lat,
+                lng = o.Miejsce.Lng,
+                nr = i + 1,
+                opis = $"Zgłoszenie {i + 1}: {o.CzasUtc.Godzina()}{(o.Symulowana ? " (demo)" : "")}"
+            })
+        }),
+        osoby = Osoby.Select(o => new { lat = o.Miejsce.Lat, lng = o.Miejsce.Lng, alert = o.Ocena is not null, minuty = o.Ocena?.MinutyDoDotarcia }),
+        dopasuj
+    };
+
+    private static double[] Wspolrzedne(GeoPunkt p) => [p.Lat, p.Lng];
 
     private static string Skrot(string tekst) => tekst.Length <= 140 ? tekst : tekst[..137] + "…";
 

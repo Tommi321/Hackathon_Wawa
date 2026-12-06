@@ -154,6 +154,7 @@ window.tarcza = (function () {
             warstwaZnacznikow: L.layerGroup().addTo(mapa),
             warstwaObiektow: L.layerGroup().addTo(mapa),
             warstwaPozycji: L.layerGroup().addTo(mapa),
+            warstwaRadaru: L.layerGroup().addTo(mapa),
             strefy: [],
             dopasowano: false,
             podazaj: false
@@ -248,6 +249,85 @@ window.tarcza = (function () {
         }).addTo(m.warstwaPozycji);
 
         if (podazaj) m.mapa.setView([p.lat, p.lng], Math.max(m.mapa.getZoom(), 15), { animate: true });
+    }
+
+    // ---------- Radar rozchodzenia się kryzysu ----------
+    // Stożki predykcji (60 min żółty pod spodem, 30 pomarańczowy, 15 czerwony na wierzchu), wektor ruchu,
+    // ślad zgłoszeń, z których policzono ruch, i symulowani mieszkańcy (czerwoni = dostali alert).
+    const koloryStozkow = { 15: '#E03131', 30: '#F76707', 60: '#F2B300' };
+    const wypelnienieStozkow = { 15: 0.26, 30: 0.2, 60: 0.15 };
+
+    function opisZjawiska(z) {
+        return '<div class="dymek dymek-radar">' +
+            '<div class="dymek-gora"><span class="dymek-poziom" style="--kolor:#E03131"><i class="bi bi-radar"></i></span>' +
+            '<strong>' + bezpieczny(z.nazwa) + '</strong>' + (z.symulowane ? ' <span class="radar-demo">DEMO</span>' : '') + '</div>' +
+            '<div class="dymek-status">' + bezpieczny(z.predkosc) + ' · kierunek ' + bezpieczny(z.kierunek) + ' · pewność ' + z.pewnosc + '%</div>' +
+            '<ul class="dymek-lista radar-uzasadnienie">' + z.uzasadnienie.map(function (t) { return '<li>' + bezpieczny(t) + '</li>'; }).join('') + '</ul>' +
+            '<div class="radar-horyzonty">' + z.stozki.map(function (s) {
+                return '<span><i style="background:' + koloryStozkow[s.minuty] + '"></i>' + s.minuty + ' min</span>';
+            }).join('') + '</div>' +
+            '<div class="dymek-meta">Prognoza ze zgłoszeń mieszkańców – nie zastępuje komunikatów służb.</div></div>';
+    }
+
+    function ustawRadar(id, dane) {
+        const m = mapy[id];
+        if (!m) return;
+        m.warstwaRadaru.clearLayers();
+        const granice = [];
+
+        (dane.zjawiska || []).forEach(function (z) {
+            // Od najdłuższego horyzontu – węższe stożki na wierzchu
+            z.stozki.slice().sort(function (a, b) { return b.minuty - a.minuty; }).forEach(function (s) {
+                const kolor = koloryStozkow[s.minuty] || '#F2B300';
+                L.polygon(s.obrys, {
+                    color: kolor, weight: 1.5, opacity: 0.85, fillColor: kolor,
+                    fillOpacity: wypelnienieStozkow[s.minuty] || 0.15, bubblingMouseEvents: false
+                }).bindPopup(opisZjawiska(z), { maxWidth: 320 }).addTo(m.warstwaRadaru);
+                s.obrys.forEach(function (p) { granice.push(p); });
+            });
+
+            // Ślad: zgłoszenia, z których policzono ruch
+            if (z.slad.length > 1) {
+                L.polyline(z.slad.map(function (p) { return [p.lat, p.lng]; }),
+                    { color: '#343A40', weight: 2, dashArray: '4 6', opacity: 0.9, interactive: false }).addTo(m.warstwaRadaru);
+            }
+            z.slad.forEach(function (p) {
+                L.marker([p.lat, p.lng], {
+                    icon: L.divIcon({ className: 'znacznik-opakowanie', html: '<div class="radar-odczyt">' + p.nr + '</div>', iconSize: [22, 22], iconAnchor: [11, 11] }),
+                    zIndexOffset: 1500, keyboard: false
+                }).bindTooltip(bezpieczny(p.opis), { direction: 'top', offset: [0, -10] }).addTo(m.warstwaRadaru);
+            });
+
+            // Wektor ruchu: od czoła teraz do miejsca za 15 min, z grotem obróconym zgodnie z azymutem
+            L.polyline([z.czolo, z.wektor], { color: '#1A1D21', weight: 4, opacity: 0.9, interactive: false }).addTo(m.warstwaRadaru);
+            L.marker(z.wektor, {
+                icon: L.divIcon({
+                    className: 'znacznik-opakowanie',
+                    html: '<div class="radar-grot" style="transform: rotate(' + z.azymut + 'deg)"></div>',
+                    iconSize: [26, 26], iconAnchor: [13, 13]
+                }),
+                zIndexOffset: 1600, title: z.nazwa + ': ' + z.predkosc + ', kierunek ' + z.kierunek
+            }).bindPopup(opisZjawiska(z), { maxWidth: 320 }).addTo(m.warstwaRadaru);
+            L.marker(z.czolo, {
+                icon: L.divIcon({ className: 'znacznik-opakowanie', html: '<div class="radar-czolo"><i class="bi bi-radar"></i></div>', iconSize: [30, 30], iconAnchor: [15, 15] }),
+                zIndexOffset: 1700, title: z.nazwa + ' – czoło teraz'
+            }).bindPopup(opisZjawiska(z), { maxWidth: 320 }).addTo(m.warstwaRadaru);
+        });
+
+        // Symulowani mieszkańcy: alert dostają wyłącznie osoby w stożku
+        (dane.osoby || []).forEach(function (o) {
+            L.circleMarker([o.lat, o.lng], {
+                radius: o.alert ? 7 : 5, weight: 2, color: '#FFFFFF',
+                fillColor: o.alert ? '#E03131' : '#868E96', fillOpacity: 1, bubblingMouseEvents: false
+            }).bindTooltip(o.alert ? 'Alert ewakuacyjny: dotrze za ok. ' + o.minuty + ' min' : 'Poza stożkiem – bez alertu', { direction: 'top' })
+                .addTo(m.warstwaRadaru);
+            granice.push([o.lat, o.lng]);
+        });
+
+        if (dane.dopasuj && granice.length > 0) {
+            m.mapa.fitBounds(L.latLngBounds(granice), { padding: [30, 30], maxZoom: 15 });
+            m.dopasowano = true;
+        }
     }
 
     // ---------- Wybór miejsca w formularzu ----------
@@ -541,6 +621,7 @@ window.tarcza = (function () {
         pokazMape: pokazMape,
         ustawDane: ustawDane,
         ustawPozycje: ustawPozycje,
+        ustawRadar: ustawRadar,
         wybierzMiejsce: wybierzMiejsce,
         ustawWybor: ustawWybor,
         usunMape: usunMape,

@@ -39,8 +39,12 @@ public sealed class CorridorPlaceSearch(HttpClient http, IConfiguration config, 
             }
         }
 
+<<<<<<< HEAD
         if (matches.Any(place => place.Name.Equals(query, StringComparison.OrdinalIgnoreCase)) ||
             query.Length < 3 || !Uri.TryCreate(config["Corridor:PhotonSearchUrl"], UriKind.Absolute, out var endpoint) ||
+=======
+        if (query.Length < 3 || !Uri.TryCreate(config["Corridor:PhotonSearchUrl"], UriKind.Absolute, out var endpoint) ||
+>>>>>>> a28e3959b574d79f1ddb1cb656207e9b83ad6137
             !(endpoint.Scheme == "https" || endpoint.Scheme == "http" && endpoint.IsLoopback))
             return matches.Take(5).ToList();
 

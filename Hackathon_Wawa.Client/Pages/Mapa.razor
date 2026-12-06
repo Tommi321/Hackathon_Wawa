@@ -4,6 +4,7 @@
 @inject AlertyService Alerty
 @inject SesjaService Sesja
 @inject IDaneService Dane
+@inject RadarService Radar
 @implements IDisposable
 
 <PageTitle>Mapa zagrożeń – Tarcza</PageTitle>
@@ -113,10 +114,76 @@ else
         <section class="dashboard-panel dashboard-map-panel" aria-labelledby="dashboard-map-title">
             <div class="dashboard-panel-header">
                 <div><h2 id="dashboard-map-title">Mapa zdarzeń</h2><p>Wybierz znacznik, aby zobaczyć szczegóły</p></div>
-                <span class="dashboard-map-label"><i class="bi bi-layers" aria-hidden="true"></i> @widoczne.Count na mapie</span>
+                <div class="dashboard-map-tools">
+                    <span class="dashboard-map-label"><i class="bi bi-layers" aria-hidden="true"></i> @widoczne.Count na mapie</span>
+                    @* Tryb demo na prezentację: para zgłoszeń skażenia → stożki 15/30/60 min → alert dla osób w stożku *@
+                    @if (Radar.DemoAktywne)
+                    {
+                        <button type="button" class="radar-przycisk-demo aktywny" @onclick="Radar.ZakonczDemoAsync">
+                            <i class="bi bi-stop-circle" aria-hidden="true"></i> Zakończ symulację
+                        </button>
+                    }
+                    else
+                    {
+                        <button type="button" class="radar-przycisk-demo" @onclick="Radar.SymulujKryzysAsync"
+                                title="Wrzuca przykładową parę zgłoszeń (400 m w 6 min) i pokazuje prognozę rozchodzenia się zagrożenia">
+                            <i class="bi bi-play-circle" aria-hidden="true"></i> Symuluj kryzys (Demo)
+                        </button>
+                    }
+                </div>
             </div>
             <MapaZgloszen Zgloszenia="widoczne" Obiekty="obiekty" Oczekujace="Kolejka.OczekujaceZgloszenia.Where(op => op.UzytkownikId == Sesja.Aktualny?.Id).ToList()" Kategorie="kategorie"
-                          Pozycja="Alerty.Pozycja" Podazaj="Alerty.SpacerTrwa" Wysokosc="clamp(385px, 52vh, 590px)" />
+                          Pozycja="Alerty.Pozycja ?? PozycjaDemo" Podazaj="Alerty.SpacerTrwa" Wysokosc="clamp(385px, 52vh, 590px)"
+                          Zjawiska="Radar.Zjawiska" Osoby="Radar.Osoby" Dopasowanie="Radar.Dopasowanie" />
+            @if (Radar.Zjawiska.Count > 0)
+            {
+                <div class="radar-panel" aria-live="polite">
+                    <div class="radar-panel-naglowek">
+                        <span class="radar-panel-ikona"><i class="bi bi-radar" aria-hidden="true"></i></span>
+                        <div>
+                            <strong>Radar rozchodzenia się kryzysu</strong>
+                            <small>Zgłoszenia jako sieć czujników · przeliczono @(Radar.PrzeliczonoUtc?.Godzina())</small>
+                        </div>
+                        <div class="radar-legenda" aria-label="Stożki predykcji">
+                            <span class="r15">15 min</span><span class="r30">30 min</span><span class="r60">60 min</span>
+                        </div>
+                    </div>
+                    @foreach (var zj in Radar.Zjawiska)
+                    {
+                        <div class="radar-zjawisko" @key="zj.Id">
+                            <div class="radar-zjawisko-gora">
+                                <strong>@zj.Typ.Nazwa()</strong>
+                                @if (zj.Symulowane)
+                                {
+                                    <span class="radar-demo">DEMO</span>
+                                }
+                                <span class="radar-kurs">
+                                    <i class="bi bi-arrow-up" style="transform: rotate(@((int)Math.Round(zj.Azymut))deg)" aria-hidden="true"></i>
+                                    @((zj.PredkoscMs * 3.6).ToString("0.0", Pl)) km/h · @GeoRadar.Kierunek(zj.Azymut)
+                                </span>
+                                <span class="radar-pewnosc">pewność @((int)Math.Round(zj.Pewnosc * 100))%</span>
+                            </div>
+                            <ul>
+                                @foreach (var t in zj.Uzasadnienie)
+                                {
+                                    <li>@t</li>
+                                }
+                            </ul>
+                        </div>
+                    }
+                    @if (Radar.Osoby.Count > 0)
+                    {
+                        <p class="radar-geofencing">
+                            <i class="bi bi-people" aria-hidden="true"></i>
+                            Alert ewakuacyjny trafił do <strong>@Radar.Osoby.Count(o => o.Ocena is not null) z @Radar.Osoby.Count</strong> symulowanych mieszkańców – wyłącznie do osób w stożku.
+                        </p>
+                    }
+                    @if (Radar.PozycjaUzytkownika is not null && Radar.Alert is null)
+                    {
+                        <p class="radar-geofencing bezpiecznie"><i class="bi bi-shield-check" aria-hidden="true"></i> Twoja lokalizacja jest poza stożkami predykcji.</p>
+                    }
+                </div>
+            }
             <details class="dashboard-legend">
                 <summary><i class="bi bi-info-circle" aria-hidden="true"></i> Legenda mapy</summary>
                 <div class="dashboard-legend-body">
@@ -234,6 +301,7 @@ else
         Kolejka.Zmiana += ZmianaKolejki;
         Alerty.Zmiana += ZmianaPozycji;
         Sesja.Zmiana += ZmianaUzytkownika;
+        Radar.Zmiana += ZmianaRadaru;
         await WczytajAsync();
 
         // Online: co 30 s dociągamy zmiany (delta sync w trybie Api)
@@ -347,7 +415,15 @@ else
         Kolejka.Zmiana -= ZmianaKolejki;
         Alerty.Zmiana -= ZmianaPozycji;
         Sesja.Zmiana -= ZmianaUzytkownika;
+        Radar.Zmiana -= ZmianaRadaru;
     }
+
+    private static readonly System.Globalization.CultureInfo Pl = System.Globalization.CultureInfo.GetCultureInfo("pl-PL");
+
+    // "Ty" w demo radaru, gdy telefon nie podaje lokalizacji
+    private Pozycja? PozycjaDemo => Radar.PozycjaDemo is { } p ? new Pozycja(p.Lat, p.Lng, null, null, true) : null;
+
+    private void ZmianaRadaru() => InvokeAsync(StateHasChanged);
 
     // Inny użytkownik widzi zdarzenia inaczej (np. moderator widzi dokładne miejsca)
     private void ZmianaUzytkownika() => Przeladuj();
