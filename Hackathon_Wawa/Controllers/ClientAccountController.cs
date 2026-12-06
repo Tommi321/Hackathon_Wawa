@@ -8,7 +8,7 @@ namespace Hackathon_Wawa.Api.Controllers;
 
 [ApiController]
 [Authorize("AccountSession")]
-public class ClientAccountController(AppDbContext db, ICurrentUserService currentUser) : ControllerBase
+public class ClientAccountController(AppDbContext db, ICurrentUserService currentUser, IConfiguration configuration) : ControllerBase
 {
     [HttpGet("/api/uzytkownicy")]
     public async Task<IActionResult> Users()
@@ -25,6 +25,7 @@ public class ClientAccountController(AppDbContext db, ICurrentUserService curren
             TozsamoscPotwierdzona = user.HasVerifiedIdentity,
             EmailPotwierdzony = user.EmailConfirmed,
             AdresEmail = user.Email,
+            Rola = IsModerator(configuration, user.UserId) ? "Moderator" : "Mieszkaniec",
             PunktyWiarygodnosci = user.TrustScore
         } });
     }
@@ -55,4 +56,8 @@ public class ClientAccountController(AppDbContext db, ICurrentUserService curren
             """);
         return await db.Database.SqlQuery<int>($"SELECT Id AS Value FROM ClientUserIds WHERE UserId = {userId}").SingleOrDefaultAsync();
     }
+
+    internal static bool IsModerator(IConfiguration config, Guid userId) => userId != Guid.Empty &&
+        config.GetSection("Moderation:ModeratorUserIds").GetChildren()
+            .Any(item => Guid.TryParse(item.Value, out var configured) && configured == userId);
 }

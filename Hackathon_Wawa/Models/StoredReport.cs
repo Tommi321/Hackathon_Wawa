@@ -15,4 +15,13 @@ public class StoredReport
     public DateTime ExpiresAt { get; set; }
     public int ConfirmationsCount { get; set; }
     public int DenialsCount { get; set; }
+    public string? ModerationStatus { get; set; }
+    public string? AssessmentScale { get; set; }
+    public string? AssessmentImpact { get; set; }
+    public string? AssessmentTrend { get; set; }
+
+    public string StatusAt(DateTime now) => ModerationStatus is "RESOLVED" or "FALSE_REPORT" ? ModerationStatus :
+        ExpiresAt <= now ? "STALE" :
+        ModerationStatus ?? (ConfirmationsCount >= 3 && ConfirmationsCount > DenialsCount ? "CORROBORATED" :
+            DenialsCount >= 2 && DenialsCount >= ConfirmationsCount ? "DISPUTED" : "UNVERIFIED");
 }

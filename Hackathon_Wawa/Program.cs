@@ -17,6 +17,11 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient("IMGW", http =>
+{
+    http.BaseAddress = new Uri("https://danepubliczne.imgw.pl/");
+    http.Timeout = TimeSpan.FromSeconds(6);
+});
 builder.Services.AddSingleton<CorridorMapData>();
 builder.Services.AddScoped<CorridorZones>();
 builder.Services.AddHttpClient<CorridorWeather>(http =>
@@ -36,6 +41,9 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("CorridorRoutes", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 12, Window = TimeSpan.FromMinutes(1) }));
+    options.AddPolicy("PlaceSearch", context => RateLimitPartition.GetSlidingWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new SlidingWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), SegmentsPerWindow = 6 }));
 });
 builder.Services.AddOpenApi();
 builder.Services.AddHttpContextAccessor();
@@ -151,6 +159,22 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/uploads", out var path))
+    {
+        var imageUrl = ("/uploads" + path.Value).ToLowerInvariant();
+        var reports = context.RequestServices.GetRequiredService<ReportDbContext>();
+        if (await reports.StoredReportImages.AnyAsync(image =>
+                image.Url.ToLower() == imageUrl && image.ModerationStatus == "Ukryte", context.RequestAborted))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+        context.Response.Headers.CacheControl = "no-store";
+    }
+    await next();
+});
 app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(webRoot)

@@ -11,7 +11,7 @@ namespace Hackathon_Wawa.Api.Controllers;
 public sealed class CorridorController(CorridorMapData maps, CorridorZones zones, CorridorRouting routing,
     CorridorPlaceSearch places) : ControllerBase
 {
-    [EnableRateLimiting("CorridorRoutes")]
+    [EnableRateLimiting("PlaceSearch")]
     [HttpPost("places")]
     public async Task<IActionResult> Places(PlaceRequest request, CancellationToken cancellationToken)
     {
@@ -53,7 +53,7 @@ public sealed class CorridorController(CorridorMapData maps, CorridorZones zones
             {
                 type = "Feature",
                 id = zone.Id,
-                properties = new { zone.Kind, zone.ExpiresAt, zone.WindUnavailable },
+                properties = new { zone.Kind, zone.ExpiresAt, zone.WindUnavailable, zone.Location, zone.ReportId, zone.Confirmed },
                 geometry = new { type = "Polygon", coordinates = new[] { zone.Ring } }
             })
         });

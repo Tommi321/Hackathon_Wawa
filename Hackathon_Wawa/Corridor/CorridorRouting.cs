@@ -46,7 +46,7 @@ public sealed class CorridorRouting(HttpClient http, IConfiguration config)
         return best;
     }
 
-    private static double[][][] BuildExclusions(double[][][] rings, int limit)
+    internal static double[][][] BuildExclusions(double[][][] rings, int limit)
     {
         if (rings.Sum(ring => ring.Length) <= limit)
             return rings;

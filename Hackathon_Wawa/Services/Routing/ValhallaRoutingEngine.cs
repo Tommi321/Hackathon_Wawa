@@ -21,6 +21,10 @@ public sealed class ValhallaRoutingEngine(HttpClient http, IOptions<RoutingOptio
             ["costing"] = profil == RouteProfile.Samochodem ? "auto" : "pedestrian",
             ["directions_options"] = new { units = "kilometers", language = "pl-PL" }
         };
+        zapytanie["costing_options"] = new Dictionary<string, object>
+        {
+            [(string)zapytanie["costing"]] = new { shortest = true }
+        };
         if (plan.Pierscienie.Count > 0)
             zapytanie["exclude_polygons"] = plan.Pierscienie.Select(p => p.Select(x => new[] { x.Lng, x.Lat }));
 

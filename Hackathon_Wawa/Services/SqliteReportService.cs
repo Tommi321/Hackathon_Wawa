@@ -23,7 +23,8 @@ public class SqliteReportService(ReportDbContext db) : IReportService
     public async Task<List<ReportDto>> GetActiveReportsAsync()
     {
         var reports = await db.StoredReports.AsNoTracking()
-            .Where(report => report.ExpiresAt > DateTime.UtcNow)
+            .Where(report => report.ExpiresAt > DateTime.UtcNow &&
+                report.ModerationStatus != "RESOLVED" && report.ModerationStatus != "FALSE_REPORT")
             .ToListAsync();
         return reports.Select(ToDto).ToList();
     }

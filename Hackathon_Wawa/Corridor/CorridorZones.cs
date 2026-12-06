@@ -16,9 +16,11 @@ public sealed class CorridorZones(ReportDbContext db, CorridorMapData maps, Corr
         var north = bounds[3].GetDouble() + .05;
         var hazards = await db.StoredReports.AsNoTracking()
             .Where(item => item.ExpiresAt > now &&
+                item.ModerationStatus != "RESOLVED" && item.ModerationStatus != "FALSE_REPORT" &&
                 item.Latitude >= south && item.Latitude <= north &&
                 item.Longitude >= west && item.Longitude <= east)
-            .Select(item => new { item.PublicId, item.CategoryId, item.Latitude, item.Longitude, item.ExpiresAt })
+            .Select(item => new { item.Id, item.PublicId, item.CategoryId, item.Latitude, item.Longitude, item.ExpiresAt,
+                item.ConfirmationsCount, item.DenialsCount, item.ModerationStatus })
             .ToListAsync(cancellationToken);
 
         var zones = new List<HazardZone>();
@@ -29,7 +31,8 @@ public sealed class CorridorZones(ReportDbContext db, CorridorMapData maps, Corr
             var needsWind = kind is "fire" or "chemical";
             var wind = needsWind ? await weather.ReadAsync(point, cancellationToken) : null;
             zones.Add(new(item.PublicId, kind, item.ExpiresAt, needsWind && wind is null,
-                CorridorGeometry.CreateBuffer(point, kind, wind)));
+                CorridorGeometry.CreateBuffer(point, kind, wind), point, item.Id,
+                item.ModerationStatus == "VERIFIED" || item.ConfirmationsCount > Math.Max(2, item.DenialsCount)));
         }
 
         if (maps.IsDemo && pack.TryGetProperty("hazards", out var demo))
@@ -42,7 +45,7 @@ public sealed class CorridorZones(ReportDbContext db, CorridorMapData maps, Corr
                 var wind = kind == "flood" ? null : new WindReading(
                     properties.GetProperty("windSpeed").GetDouble(), properties.GetProperty("windFrom").GetDouble());
                 zones.Add(new(properties.GetProperty("id").GetGuid(), kind, DateTime.MaxValue, false,
-                    CorridorGeometry.CreateBuffer(point, kind, wind)));
+                    CorridorGeometry.CreateBuffer(point, kind, wind), point));
             }
         }
 
