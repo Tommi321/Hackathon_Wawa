@@ -1,8 +1,12 @@
+using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using Tarcza.Wspolne.Logika;
 using Tarcza.Wspolne.Modele;
 
 namespace Tarcza.Services;
+
+public record ObserwowaneMiejsce(string Nazwa, double Lat, double Lng, int PromienM);
+public record FiltryAlertow(bool Gps, int? PromienGpsM, int[]? Kategorie, ObserwowaneMiejsce[] Miejsca);
 
 public record Pozycja(double Lat, double Lng, double? DokladnoscM, double? Kierunek, bool Symulowana);
 
@@ -14,8 +18,19 @@ public record AlertBliskosci(int ZgloszenieId, string Tytul, string Tresc, Pozio
 // więc działa też bez internetu (GPS nie potrzebuje sieci).
 // Wyzwalanie: odległość od krawędzi strefy (zależna od poziomu), kierunek ruchu (jeśli znany),
 // status i aktualność. Bez powtórzeń – ponownie tylko przy istotnej zmianie.
-public class AlertyService(IJSRuntime js, Ocenianie ocenianie, PamiecLokalna pamiec) : IDisposable
+public class AlertyService(IJSRuntime js, Ocenianie ocenianie, PamiecLokalna pamiec, KolejkaOfflineService kolejka, NavigationManager nav) : IDisposable
 {
+    private const string KluczFiltrow = "tarcza-filtry-alertow";
+    public FiltryAlertow Filtry { get; private set; } = new(true, null, null, []);
+
+    public async Task ZapiszFiltryAsync(FiltryAlertow filtry)
+    {
+        await pamiec.ZapiszAsync(KluczFiltrow, filtry);
+        Filtry = filtry;
+        await PobierzZdarzeniaAsync(pominOdswiezanieMapy: false);
+        await SprawdzAsync();
+    }
+
     private const string KluczHistorii = "tarcza-alerty-v2";
 
     private record Wpis(PoziomPriorytetu Poziom, StatusZgloszenia Status, bool WStrefie);
@@ -24,6 +39,8 @@ public class AlertyService(IJSRuntime js, Ocenianie ocenianie, PamiecLokalna pam
     private DotNetObjectReference<AlertyService>? _uchwyt;
     private Task? _inicjalizacja;
     private Timer? _spacer;
+    private Timer? _odswiezanie;
+    private bool _pobieranie;
     private (double Lat, double Lng)? _poprzednia;
 
     public Pozycja? Pozycja { get; private set; }
@@ -52,7 +69,10 @@ public class AlertyService(IJSRuntime js, Ocenianie ocenianie, PamiecLokalna pam
     private async Task WczytajAsync()
     {
         _historia = await pamiec.WczytajAsync<Dictionary<int, Wpis>>(KluczHistorii) ?? new();
-        ocenianie.Odswiezono += () => _ = SprawdzAsync();
+        Filtry = await pamiec.WczytajAsync<FiltryAlertow>(KluczFiltrow) ?? Filtry;
+        ocenianie.Odswiezono += PoOdswiezeniu;
+        var odstep = TimeSpan.FromSeconds(30);
+        _odswiezanie = new Timer(_ => _ = PobierzZdarzeniaAsync(), null, TimeSpan.Zero, odstep);
     }
 
     // ---------- GPS ----------
@@ -175,31 +195,54 @@ public class AlertyService(IJSRuntime js, Ocenianie ocenianie, PamiecLokalna pam
         Zmiana?.Invoke();
     }
 
+    private async Task PobierzZdarzeniaAsync(bool pominOdswiezanieMapy = true)
+    {
+        if (_pobieranie || !kolejka.Online ||
+            (Pozycja is null || !Filtry.Gps) && Filtry.Miejsca.Length == 0) return;
+        // Mapa już odświeża zgłoszenia w tym samym czasie.
+        if (pominOdswiezanieMapy && nav.ToBaseRelativePath(nav.Uri).Split('?', '#')[0].Length == 0) return;
+        _pobieranie = true;
+        try { await ocenianie.PobierzWszystkieAsync(); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JSException) { }
+        finally { _pobieranie = false; }
+    }
+
+    private void PoOdswiezeniu() => _ = SprawdzAsync();
+
     private async Task SprawdzAsync()
     {
         var lista = ocenianie.Ostatnie;
-        if (lista is null || Pozycja is not { } poz) return;
+        if (lista is null) return;
 
-        var kandydaci = new List<(ZgloszenieWidok W, double Odl, bool? Przed, bool WStrefie)>();
+        var poz = Filtry.Gps ? Pozycja : null;
+        var kandydaci = new List<(ZgloszenieWidok W, double Odl, bool? Przed, bool WStrefie, string? Miejsce)>();
         foreach (var w in lista)
         {
-            // Bez alertów: zamknięte, punkty pomocy i kategorie wrażliwe (alert zdradzałby, gdzie jest osoba)
-            if (!w.Otwarte || w.PunktPomocy || w.Kategoria.Wrazliwa) continue;
+            if (!w.Otwarte || w.PunktPomocy || w.Kategoria.Wrazliwa ||
+                Filtry.Kategorie is { } kategorie && !kategorie.Contains(w.Kategoria.Id)) continue;
 
-            double doSrodka = Geo.OdlegloscM(poz.Lat, poz.Lng, w.Z.Lat, w.Z.Lng);
-            double promien = w.Ocena.PromienStrefyM;
-            bool wStrefie = doSrodka <= promien;
-            double doKrawedzi = Math.Max(0, doSrodka - promien);
-            if (!wStrefie && doKrawedzi > ProgM(w.Ocena.Poziom)) continue;
-
-            bool? przed = null;
-            if (!wStrefie && poz.Kierunek is { } kierunek)
+            var promien = w.Ocena.PromienStrefyM;
+            if (poz is not null)
             {
-                double kat = Geo.RoznicaKatow(kierunek, Geo.KierunekStopnie(poz.Lat, poz.Lng, w.Z.Lat, w.Z.Lng));
-                if (kat > 110) continue;   // zostało za plecami
-                przed = kat <= 60;
+                var doSrodka = Geo.OdlegloscM(poz.Lat, poz.Lng, w.Z.Lat, w.Z.Lng);
+                var doKrawedzi = Math.Max(0, doSrodka - promien);
+                var kat = poz.Kierunek is { } k
+                    ? Geo.RoznicaKatow(k, Geo.KierunekStopnie(poz.Lat, poz.Lng, w.Z.Lat, w.Z.Lng))
+                    : (double?)null;
+                var wStrefie = doSrodka <= promien;
+                if (wStrefie || doKrawedzi <= (Filtry.PromienGpsM ?? ProgM(w.Ocena.Poziom)) && kat is not > 110)
+                {
+                    kandydaci.Add((w, doKrawedzi, wStrefie ? null : kat <= 60, wStrefie, null));
+                    continue;
+                }
             }
-            kandydaci.Add((w, doKrawedzi, przed, wStrefie));
+
+            var miejsce = Filtry.Miejsca
+                .Select(p => (Miejsce: p, Odleglosc: Math.Max(0, Geo.OdlegloscM(p.Lat, p.Lng, w.Z.Lat, w.Z.Lng) - promien)))
+                .Where(p => p.Odleglosc <= p.Miejsce.PromienM)
+                .MinBy(p => p.Odleglosc);
+            if (miejsce.Miejsce is not null)
+                kandydaci.Add((w, miejsce.Odleglosc, null, false, miejsce.Miejsce.Nazwa));
         }
 
         kandydaci = kandydaci.OrderBy(k => k.W.Ocena.Poziom).ThenBy(k => k.Odl).ToList();
@@ -224,7 +267,7 @@ public class AlertyService(IJSRuntime js, Ocenianie ocenianie, PamiecLokalna pam
             _historia[w.Z.Id] = new Wpis(w.Ocena.Poziom, w.Z.Status, k.WStrefie);
             await pamiec.ZapiszAsync(KluczHistorii, _historia);
 
-            Aktualny = Zbuduj(k.W, k.Odl, k.Przed, k.WStrefie, kandydaci.Count - 1);
+            Aktualny = Zbuduj(k.W, k.Odl, k.Przed, k.WStrefie, kandydaci.Count - 1, k.Miejsce);
             Zmiana?.Invoke();
             try { await js.InvokeVoidAsync("tarcza.alarm", (int)w.Ocena.Poziom, Aktualny.Tytul, Aktualny.Tresc, $"zgloszenia/{w.Z.Id}"); }
             catch (JSException) { }
@@ -235,17 +278,17 @@ public class AlertyService(IJSRuntime js, Ocenianie ocenianie, PamiecLokalna pam
         if (Aktualny is not null)
         {
             var biezacy = kandydaci.First(k => k.W.Z.Id == Aktualny.ZgloszenieId);
-            Aktualny = Zbuduj(biezacy.W, biezacy.Odl, biezacy.Przed, biezacy.WStrefie, kandydaci.Count - 1);
+            Aktualny = Zbuduj(biezacy.W, biezacy.Odl, biezacy.Przed, biezacy.WStrefie, kandydaci.Count - 1, biezacy.Miejsce);
             Zmiana?.Invoke();
         }
     }
 
     private static bool Silny(StatusZgloszenia s) => s is StatusZgloszenia.Potwierdzone or StatusZgloszenia.Zweryfikowane;
 
-    private static AlertBliskosci Zbuduj(ZgloszenieWidok w, double odl, bool? przed, bool wStrefie, int inne)
+    private static AlertBliskosci Zbuduj(ZgloszenieWidok w, double odl, bool? przed, bool wStrefie, int inne, string? miejsce)
     {
         string nazwa = w.Kategoria.Nazwa;
-        string tytul = wStrefie
+        string tytul = miejsce is not null ? $"Uwaga: {nazwa} w pobliżu miejsca {miejsce}" : wStrefie
             ? $"Jesteś w strefie zagrożenia: {nazwa}"
             : przed == true ? $"Uwaga: {nazwa} – {odl.Metry()} przed Tobą" : $"Uwaga: {nazwa} – {odl.Metry()} od Ciebie";
 
@@ -266,6 +309,8 @@ public class AlertyService(IJSRuntime js, Ocenianie ocenianie, PamiecLokalna pam
     public void Dispose()
     {
         _spacer?.Dispose();
+        _odswiezanie?.Dispose();
+        ocenianie.Odswiezono -= PoOdswiezeniu;
         _uchwyt?.Dispose();
     }
 }

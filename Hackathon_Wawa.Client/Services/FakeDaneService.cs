@@ -49,7 +49,7 @@ public class FakeDaneService : IDaneService
         [
             new() { Id = 1, Zagrozenie = RodzajZagrozenia.Pozar, Nazwa = "Pożar", Ikona = "bi-fire", WagaBazowa = 10, CzasWaznosciMin = 180, PromienStrefyM = 150,
                     NumerSluzby = "112", NazwaSluzby = "numer alarmowy",
-                    WskazowkaSluzby = "Tarcza nie wzywa straży. Zadzwoń, nawet jeśli myślisz, że ktoś już to zrobił." },
+                    WskazowkaSluzby = "Alerto nie wzywa straży. Zadzwoń, nawet jeśli myślisz, że ktoś już to zrobił." },
             new() { Id = 2, Zagrozenie = RodzajZagrozenia.Zalanie, Nazwa = "Podtopienie / powódź", Ikona = "bi-water", WagaBazowa = 8, CzasWaznosciMin = 360, PromienStrefyM = 250,
                     NumerSluzby = "112", NazwaSluzby = "numer alarmowy",
                     WskazowkaSluzby = "Gdy woda zagraża ludziom albo budynkom. Nie wchodź do płynącej wody i nie wjeżdżaj na zalaną drogę." },
@@ -80,7 +80,11 @@ public class FakeDaneService : IDaneService
             new() { Id = 12, Nazwa = "Drobne uszkodzenia", Ikona = "bi-tools", WagaBazowa = 1, CzasWaznosciMin = 360, PromienStrefyM = 30,
                     NumerSluzby = "986", NazwaSluzby = "straż miejska",
                     WskazowkaSluzby = "Np. dziura w jezdni, zepsuta latarnia albo uszkodzony znak. Tam, gdzie nie ma straży miejskiej – urząd gminy." },
-            new() { Id = 13, Nazwa = "Punkt pomocy / ewakuacji", Ikona = "bi-life-preserver", WagaBazowa = 0, CzasWaznosciMin = 720, PromienStrefyM = 30, PunktPomocy = true }
+            new() { Id = 13, Nazwa = "Punkt pomocy / ewakuacji", Ikona = "bi-life-preserver", WagaBazowa = 0, CzasWaznosciMin = 720, PromienStrefyM = 30, PunktPomocy = true },
+            new() { Id = 15, Nazwa = "Strzelanina", Ikona = "bi-exclamation-octagon-fill", WagaBazowa = 15, CzasWaznosciMin = 60,
+                    Zagrozenie = RodzajZagrozenia.Statyczne, PromienStrefyM = 150 },
+            new() { Id = 16, Nazwa = "Podejrzane zachowanie", Ikona = "bi-person-exclamation", WagaBazowa = 3, CzasWaznosciMin = 45,
+                    Zagrozenie = RodzajZagrozenia.Brak, PromienStrefyM = 50 }
         ];
 
         // Współrzędne przybliżone – dane przykładowe do demo

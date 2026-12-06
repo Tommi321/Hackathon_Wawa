@@ -34,6 +34,23 @@ button.przycisk-instalacji:hover,
     color: var(--t-sidebar-tekst);
 }
 
+/* Warstwy mapy (Mapa.razor): etykieta zawija się jako całość – na telefonie słowa łamały się w wąskich kolumnach */
+.dashboard-map-panel > .filtry-grupa {
+    flex-wrap: wrap;
+    gap: .35rem .9rem;
+    padding: .55rem 1rem 0;
+    overflow: visible;
+    font-size: .86rem;
+}
+
+.dashboard-map-panel > .filtry-grupa label,
+.dashboard-map-panel > .filtry-grupa a {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    white-space: nowrap;
+}
+
 @media (max-width: 768px) {
     /* Górna belka: .app > .sidebar { width: 224px } z workspace.css wygrywał specyficznością
        z mobilnym .sidebar { width: 100% } z app.css – belka była ucięta. */

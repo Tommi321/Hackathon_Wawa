@@ -83,7 +83,9 @@ public class KolejkaOfflineService(IJSRuntime js, IDaneService dane, PamiecLokal
         // Aplikacja zamknęła się w trakcie wysyłki → nie wiemy, czy serwer przyjął: wysyłamy jeszcze raz (idempotencja)
         foreach (var o in Operacje.Where(o => o.Status == StatusOperacji.Wyslana)) o.Status = StatusOperacji.Oczekuje;
         // Przyjęte starsze niż doba sprzątamy
-        Operacje.RemoveAll(o => o.Status == StatusOperacji.Przyjeta && o.Przyjeto < DateTime.UtcNow.AddDays(-1));
+        var zalezne = Oczekujace.Select(o => o.ZaleznaOd).ToHashSet();
+        Operacje.RemoveAll(o => o.Status == StatusOperacji.Przyjeta && o.Przyjeto < DateTime.UtcNow.AddDays(-1)
+            && !zalezne.Contains(o.Id));
         await ZapiszAsync();
 
         _uchwyt = DotNetObjectReference.Create(this);
@@ -148,7 +150,16 @@ public class KolejkaOfflineService(IJSRuntime js, IDaneService dane, PamiecLokal
                 Opis = $"{(p.Typ == TypMediow.Film ? "Film" : "Zdjęcie")} do: {opis}"
             });
         }
-        await ZapiszAsync();
+        try
+        {
+            await pamiec.ZapiszAsync(Klucz, Operacje, wymagany: true);
+        }
+        catch (JSException)
+        {
+            Operacje.RemoveAll(o => o.Id == op.Id || o.ZaleznaOd == op.Id);
+            throw;
+        }
+
         Zmiana?.Invoke();
         await PrzetworzAsync(teraz: true);
         return op;
@@ -238,7 +249,9 @@ public class KolejkaOfflineService(IJSRuntime js, IDaneService dane, PamiecLokal
                     .Where(o => o.Status is StatusOperacji.Lokalna or StatusOperacji.Oczekuje)
                     .Where(o => teraz || o.NastepnaProba is null || o.NastepnaProba <= DateTime.UtcNow)
                     .Where(o => dane is not ApiDaneService ||
-                        (tozsamosc.Uzytkownik is { TozsamoscPotwierdzona: true } u && u.Id == o.UzytkownikId))
+                        (tozsamosc.Uzytkownik is null && o.UzytkownikId == 0 && o.Typ is (TypOperacji.Zgloszenie or TypOperacji.Media)) ||
+                        (tozsamosc.Uzytkownik is { } u && u.Id == o.UzytkownikId &&
+                            (o.Typ != TypOperacji.Glos || u.TozsamoscPotwierdzona)))
                     .Where(GotowaZaleznosc)
                     .OrderBy(o => o.Priorytet)
                     .ThenBy(o => o.Utworzono)
@@ -262,12 +275,20 @@ public class KolejkaOfflineService(IJSRuntime js, IDaneService dane, PamiecLokal
                     await ZapiszAsync();
                     Przyjeto?.Invoke(op);
                 }
-                catch (HttpRequestException)
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
                 {
                     // Sieć niby jest, ale serwer nie odpowiada – spróbujemy później (backoff do 5 min)
                     op.Status = StatusOperacji.Oczekuje;
                     op.NastepnaProba = DateTime.UtcNow.AddSeconds(Math.Min(300, 5 * Math.Pow(2, op.Proby - 1)));
                     op.Blad = "Serwer nie odpowiada – ponowimy automatycznie.";
+                    await ZapiszAsync();
+                    break;
+                }
+                catch (ApiDaneService.SesjaWygaslaException ex)
+                {
+                    op.Status = StatusOperacji.Oczekuje;
+                    op.NastepnaProba = DateTime.UtcNow.AddMinutes(5);
+                    op.Blad = ex.Message;
                     await ZapiszAsync();
                     break;
                 }

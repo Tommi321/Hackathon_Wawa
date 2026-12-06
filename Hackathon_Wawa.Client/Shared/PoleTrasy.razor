@@ -1,0 +1,96 @@
+@using System.Globalization
+@implements IDisposable
+@inject KorytarzService Korytarz
+
+<form class="pole-trasy mb-2" @onsubmit="ZatwierdzAsync" @onsubmit:preventDefault>
+    <label class="form-label" for="@id">@Etykieta</label>
+    <input id="@id" class="form-control" placeholder="Nazwa miejsca, adres lub lat, lon" maxlength="200"
+           autocomplete="off" value="@zapytanie" @oninput="ZmienAsync" @onkeydown="Klawisz" />
+    @if (komunikat is not null)
+    {
+        <p class="cichy mb-0" role="status">@komunikat</p>
+    }
+    @if (wyniki.Count > 0)
+    {
+        <ul class="podpowiedzi-miejsc" aria-label="Proponowane miejsca">
+            @foreach (var punkt in wyniki)
+            {
+                <li><button type="button" class="podpowiedz-miejsca" @onclick="() => WybierzAsync(punkt)">
+                    <i class="bi bi-geo-alt" aria-hidden="true"></i> @punkt.Nazwa
+                </button></li>
+            }
+        </ul>
+    }
+</form>
+
+@code {
+    [Parameter, EditorRequired] public string Etykieta { get; set; } = "";
+    [Parameter, EditorRequired] public EventCallback<PunktBezpieczny> Wybrano { get; set; }
+
+    private readonly string id = "miejsce-" + Guid.NewGuid().ToString("N");
+    private CancellationTokenSource? oczekiwanie;
+    private string zapytanie = "";
+    private string? komunikat;
+    private List<PunktBezpieczny> wyniki = [];
+
+    private async Task ZmienAsync(ChangeEventArgs args)
+    {
+        Anuluj();
+        zapytanie = args.Value?.ToString() ?? "";
+        var query = zapytanie.Trim();
+        if (query.Length < 3)
+            return;
+
+        using var request = new CancellationTokenSource();
+        oczekiwanie = request;
+        try
+        {
+            await Task.Delay(350, request.Token);
+            var aktualne = await Korytarz.SzukajMiejscAsync(query, request.Token);
+            request.Token.ThrowIfCancellationRequested();
+            wyniki = aktualne;
+            komunikat = wyniki.Count == 0 ? "Nie znaleziono miejsca. Spróbuj podać inną nazwę lub wskaż punkt na mapie." : null;
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        finally
+        {
+            if (ReferenceEquals(oczekiwanie, request))
+                oczekiwanie = null;
+        }
+    }
+
+    private Task ZatwierdzAsync()
+    {
+        var query = zapytanie.Trim();
+        var parts = query.Split(',', StringSplitOptions.TrimEntries);
+        if (parts.Length == 2 &&
+            double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var lat) &&
+            double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var lon) &&
+            lat is >= -90 and <= 90 && lon is >= -180 and <= 180)
+            return WybierzAsync(new PunktBezpieczny { Id = "wspolrzedne", Nazwa = query, Lat = lat, Lng = lon });
+        return wyniki.Count > 0 ? WybierzAsync(wyniki[0]) : Task.CompletedTask;
+    }
+
+    private Task WybierzAsync(PunktBezpieczny punkt)
+    {
+        Anuluj();
+        zapytanie = punkt.Nazwa;
+        return Wybrano.InvokeAsync(punkt);
+    }
+
+    private void Klawisz(KeyboardEventArgs ev)
+    {
+        if (ev.Key == "Escape")
+            Anuluj();
+    }
+
+    private void Anuluj()
+    {
+        oczekiwanie?.Cancel();
+        oczekiwanie = null;
+        wyniki = [];
+        komunikat = null;
+    }
+
+    public void Dispose() => Anuluj();
+}

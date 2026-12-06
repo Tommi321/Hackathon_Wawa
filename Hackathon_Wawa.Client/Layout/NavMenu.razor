@@ -5,8 +5,8 @@
 
 @* Menu boczne. NavLink sam dodaje klasę "active" do linku aktualnej strony. *@
 <a href="" class="marka">
-    <span class="marka-znak" aria-hidden="true"><i class="bi bi-shield-fill-check"></i></span>
-    <span class="marka-nazwa">Tarcza</span>
+    <img class="marka-znak" src="alerto-icon-192.png" width="35" height="35" alt="" />
+    <span class="marka-nazwa">Alerto</span>
 </a>
 
 <NavLink class="przycisk-zglos" href="zglos">
@@ -27,6 +27,9 @@
             <span class="menu-licznik" title="Czeka na wysłanie">@Kolejka.Oczekujace.Count</span>
         }
     </NavLink>
+    <NavLink class="menu-link" href="powiadomienia">
+        <i class="bi bi-bell" aria-hidden="true"></i> Powiadomienia
+    </NavLink>
     <NavLink class="menu-link" href="rozwoj">
         <i class="bi bi-grid" aria-hidden="true"></i> Plan rozwoju
     </NavLink>
@@ -46,14 +49,14 @@
     <StatusPolaczenia />
     @if (Dane is ApiDaneService)
     {
-        <NavLink class="menu-link" href="@(Sesja.Aktualny is { EmailPotwierdzony: false } ? "potwierdz-email" : "logowanie")">
-            @if (Sesja.Aktualny is { EmailPotwierdzony: true } uzytkownik)
+        <NavLink class="menu-link" href="logowanie">
+            @if (Sesja.Aktualny is { } uzytkownik)
             {
                 <i class="bi bi-person-circle" aria-hidden="true"></i> <span class="workspace-account"><strong>@uzytkownik.Nick</strong><small>Zalogowano</small></span>
             }
             else
             {
-                <i class="bi bi-person-circle" aria-hidden="true"></i> <span>@(Sesja.Aktualny is null ? "Logowanie i rejestracja" : "Dokończ aktywację konta")</span>
+                <i class="bi bi-person-circle" aria-hidden="true"></i> <span>Logowanie i rejestracja</span>
             }
         </NavLink>
     }

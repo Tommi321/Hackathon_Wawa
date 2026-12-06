@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.JSInterop;
 using Tarcza.Wspolne;
+using Tarcza.Services.Korytarz;
 using Tarcza.Wspolne.Modele;
 
 namespace Tarcza.Services;
@@ -13,7 +14,7 @@ namespace Tarcza.Services;
 //
 // Offline: listy zapisujemy w pamięci przeglądarki i pokazujemy ostatni znany stan z jego datą.
 // Delta sync: pobieramy tylko zdarzenia zmienione od ostatniej synchronizacji (?zmienioneOd=…).
-public class ApiDaneService(HttpClient http, PamiecLokalna pamiec, Tozsamosc tozsamosc, IJSRuntime js) : IDaneService
+public class ApiDaneService(HttpClient http, PamiecLokalna pamiec, Tozsamosc tozsamosc, IJSRuntime js, PunktyOfflineService punkty) : IDaneService
 {
     private const string KluczZgloszen = "tarcza-cache-zgloszenia";
     private const string KluczDaty = "tarcza-cache-dane-z";
@@ -33,8 +34,25 @@ public class ApiDaneService(HttpClient http, PamiecLokalna pamiec, Tozsamosc toz
     public Task<List<Kategoria>> PobierzKategorieAsync() =>
         PobierzListeAsync<Kategoria>(KontraktApi.Kategorie, "tarcza-cache-kategorie");
 
-    public Task<List<ObiektKrytyczny>> PobierzObiektyAsync() =>
-        PobierzListeAsync<ObiektKrytyczny>(KontraktApi.Obiekty, "tarcza-cache-obiekty");
+    public async Task<List<ObiektKrytyczny>> PobierzObiektyAsync()
+    {
+        await punkty.InicjalizujAsync();
+        return punkty.Baza.Punkty.Select((punkt, index) => new ObiektKrytyczny
+        {
+            Id = index + 1,
+            Nazwa = punkt.Nazwa,
+            Lat = punkt.Lat,
+            Lng = punkt.Lng,
+            Typ = punkt.Typ switch
+            {
+                TypPunktu.Szpital => TypObiektu.Szpital,
+                TypPunktu.Schron => TypObiektu.Schron,
+                TypPunktu.Studnia => TypObiektu.PunktWody,
+                TypPunktu.Apteka => TypObiektu.Apteka,
+                _ => TypObiektu.PunktZbiorki
+            }
+        }).ToList();
+    }
 
     public Task<List<Uzytkownik>> PobierzUzytkownikowAsync() =>
         PobierzAktualnegoUzytkownikaAsync();
@@ -45,16 +63,26 @@ public class ApiDaneService(HttpClient http, PamiecLokalna pamiec, Tozsamosc toz
         if (tozsamosc.Token is null)
             return new();
 
-        Naglowki();
-        using var odpowiedz = await http.GetAsync(KontraktApi.Uzytkownicy);
-        if (odpowiedz.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        try
         {
-            await WylogujAsync();
-            return new();
-        }
+            Naglowki();
+            using var odpowiedz = await http.GetAsync(KontraktApi.Uzytkownicy);
+            if (odpowiedz.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
+            {
+                await WylogujAsync();
+                return new();
+            }
 
-        odpowiedz.EnsureSuccessStatusCode();
-        return await odpowiedz.Content.ReadFromJsonAsync<List<Uzytkownik>>(Json) ?? new();
+            odpowiedz.EnsureSuccessStatusCode();
+            var lista = await odpowiedz.Content.ReadFromJsonAsync<List<Uzytkownik>>(Json) ?? new();
+            if (zapamietanaSesja is { } sesja)
+                await ZapiszSesjeAsync(sesja with { Uzytkownik = lista.FirstOrDefault() });
+            return lista;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return zapamietanaSesja?.Uzytkownik is { } uzytkownik ? [uzytkownik] : [];
+        }
     }
 
     public async Task<List<Zgloszenie>> PobierzZgloszeniaAsync()
@@ -102,6 +130,11 @@ public class ApiDaneService(HttpClient http, PamiecLokalna pamiec, Tozsamosc toz
 
     // ---------- Zapis (brak połączenia rzuca HttpRequestException – kolejka spróbuje później) ----------
 
+    public sealed record LimitGoscia(int Limit, int Pozostalo);
+
+    public Task<LimitGoscia?> PobierzLimitGosciaAsync() =>
+        http.GetFromJsonAsync<LimitGoscia>("api/zgloszenia/limit-goscia", Json);
+
     public Task<WynikWyslania> DodajZgloszenieAsync(NoweZgloszenie nowe) =>
         WyslijAsync<WynikWyslania>(HttpMethod.Post, KontraktApi.Zgloszenia, nowe);
 
@@ -134,7 +167,8 @@ public class ApiDaneService(HttpClient http, PamiecLokalna pamiec, Tozsamosc toz
         }
         if (w.Status == 0) throw new HttpRequestException("Brak połączenia");
         if (w.Status is 400 or 409 or 410 or 413 or 415) throw new InvalidOperationException(string.IsNullOrWhiteSpace(w.Tekst) ? "Serwer odrzucił plik." : w.Tekst.Trim('"'));
-        if (w.Status is 401 or 403) throw new UnauthorizedAccessException(string.IsNullOrWhiteSpace(w.Tekst) ? "Brak uprawnień." : w.Tekst.Trim('"'));
+        if (w.Status == 401) throw new SesjaWygaslaException();
+        if (w.Status == 403) throw new UnauthorizedAccessException(string.IsNullOrWhiteSpace(w.Tekst) ? "Brak uprawnień." : w.Tekst.Trim('"'));
         if (w.Status >= 300) throw new HttpRequestException($"Błąd serwera {w.Status}");
         return JsonSerializer.Deserialize<Media>(w.Tekst, Json)!;
     }
@@ -149,6 +183,7 @@ public class ApiDaneService(HttpClient http, PamiecLokalna pamiec, Tozsamosc toz
 
     private const string KluczSesji = "tarcza-sesja";
     private bool sesjaWczytana;
+    private TokenApi? zapamietanaSesja;
 
     public async Task<string?> UwierzytelnijAsync(string email, string password, string? username)
     {
@@ -160,24 +195,10 @@ public class ApiDaneService(HttpClient http, PamiecLokalna pamiec, Tozsamosc toz
         return sesja.Message;
     }
 
-    public async Task PotwierdzEmailAsync(string code)
-    {
-        Naglowki();
-        using var odpowiedz = await http.PostAsJsonAsync("api/auth/email/confirm", new { code }, Json);
-        await SprawdzAsync(odpowiedz);
-    }
-
-    public async Task<string?> PonowKodEmailAsync()
-    {
-        var wynik = await WyslijAsync<KomunikatApi>(HttpMethod.Post, "api/auth/email/resend", new { });
-        return wynik.Message;
-    }
-
-    private sealed record KomunikatApi(string? Message);
-
     public async Task WylogujAsync()
     {
         sesjaWczytana = true;
+        zapamietanaSesja = null;
         tozsamosc.Token = null;
         tozsamosc.Uzytkownik = null;
         http.DefaultRequestHeaders.Authorization = null;
@@ -204,7 +225,10 @@ public class ApiDaneService(HttpClient http, PamiecLokalna pamiec, Tozsamosc toz
 
             var sesja = JsonSerializer.Deserialize<TokenApi>(json, Json);
             if (sesja is not null && sesja.ExpiresAt > DateTimeOffset.UtcNow)
+            {
+                zapamietanaSesja = sesja;
                 tozsamosc.Token = sesja.Token;
+            }
             else
                 await WylogujAsync();
         }
@@ -216,6 +240,7 @@ public class ApiDaneService(HttpClient http, PamiecLokalna pamiec, Tozsamosc toz
     private async Task ZapiszSesjeAsync(TokenApi sesja)
     {
         sesjaWczytana = true;
+        zapamietanaSesja = sesja;
         tozsamosc.Token = sesja.Token;
         try
         {
@@ -234,7 +259,7 @@ public class ApiDaneService(HttpClient http, PamiecLokalna pamiec, Tozsamosc toz
             : throw new InvalidOperationException("Serwer nie zwrócił sesji logowania.");
     }
 
-    private sealed record TokenApi(string Token, DateTimeOffset ExpiresAt, string? Message);
+    private sealed record TokenApi(string Token, DateTimeOffset ExpiresAt, string? Message, Uzytkownik? Uzytkownik = null);
 
     // ---------- Konto ----------
 
@@ -320,8 +345,10 @@ public class ApiDaneService(HttpClient http, PamiecLokalna pamiec, Tozsamosc toz
             case HttpStatusCode.Conflict:
             case HttpStatusCode.BadRequest:
                 throw new InvalidOperationException(string.IsNullOrWhiteSpace(tresc) ? "Nie można wykonać tej akcji." : tresc.Trim('"'));
-            case HttpStatusCode.Forbidden:
             case HttpStatusCode.Unauthorized:
+                if (!string.IsNullOrWhiteSpace(tresc)) throw new UnauthorizedAccessException(tresc.Trim('"'));
+                throw new SesjaWygaslaException();
+            case HttpStatusCode.Forbidden:
                 // np. 403 "Najpierw potwierdź tożsamość…" – pokazujemy tekst serwera, jeśli jest
                 throw new UnauthorizedAccessException(string.IsNullOrWhiteSpace(tresc) ? "Brak uprawnień do tej akcji." : tresc.Trim('"'));
             default:
@@ -359,6 +386,9 @@ public class ApiDaneService(HttpClient http, PamiecLokalna pamiec, Tozsamosc toz
 
         return "";
     }
+
+    public sealed class SesjaWygaslaException()
+        : UnauthorizedAccessException("Sesja wygasła. Zaloguj się ponownie, aby zsynchronizować zapisane operacje.");
 
     private class OdpowiedzJs
     {

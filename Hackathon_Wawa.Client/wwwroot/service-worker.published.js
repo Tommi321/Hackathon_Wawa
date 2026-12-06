@@ -5,10 +5,13 @@ self.importScripts('./service-worker-assets.js');
 self.addEventListener('install', event => event.waitUntil(onInstall(event)));
 self.addEventListener('activate', event => event.waitUntil(onActivate(event)));
 self.addEventListener('fetch', event => event.respondWith(onFetch(event)));
+self.addEventListener('message', event => {
+    if (event.data?.type === 'ACTIVATE_UPDATE') event.waitUntil(self.skipWaiting());
+});
 
 const cacheNamePrefix = 'offline-cache-';
 const cacheName = `${cacheNamePrefix}${self.assetsManifest.version}`;
-const offlineAssetsInclude = [ /\.dll$/, /\.pdb$/, /\.wasm/, /\.html/, /\.js$/, /\.json$/, /\.css$/, /\.woff$/, /\.png$/, /\.jpe?g$/, /\.gif$/, /\.ico$/, /\.blat$/, /\.dat$/, /\.webmanifest$/ ];
+const offlineAssetsInclude = [ /\.dll$/, /\.pdb$/, /\.wasm/, /\.html/, /\.js$/, /\.json$/, /\.css$/, /\.woff2?$/, /\.png$/, /\.jpe?g$/, /\.gif$/, /\.ico$/, /\.blat$/, /\.dat$/, /\.webmanifest$/ ];
 const offlineAssetsExclude = [ /^service-worker\.js$/ ];
 
 // Replace with your base path if you are hosting on a subfolder. Ensure there is a trailing '/'.
@@ -35,6 +38,7 @@ async function onActivate(event) {
     await Promise.all(cacheKeys
         .filter(key => key.startsWith(cacheNamePrefix) && key !== cacheName)
         .map(key => caches.delete(key)));
+    await self.clients.claim();
 }
 
 // TARCZA: rzeczy z internetu (ikony, mapy Leaflet, czcionki, kafelki mapy) zapisujemy
@@ -61,6 +65,10 @@ async function onFetch(event) {
     const url = new URL(event.request.url);
     if (event.request.method === 'GET' && zewnetrzneHosty.some(h => url.hostname === h || url.hostname.endsWith('.' + h))) {
         return zZewnetrznegoCache(event.request);
+    }
+
+    if (url.origin === self.location.origin && /^\/(api|uploads|scalar|openapi)(\/|$)/.test(url.pathname)) {
+        return fetch(event.request);
     }
 
     let cachedResponse = null;
@@ -113,11 +121,11 @@ self.addEventListener('push', event => {
     } catch (e) {
         dane = { tresc: event.data ? event.data.text() : '' };
     }
-    event.waitUntil(self.registration.showNotification(dane.tytul || 'Tarcza – ostrzeżenie', {
+    event.waitUntil(self.registration.showNotification(dane.tytul || 'Alerto – ostrzeżenie', {
         body: dane.tresc || '',
         tag: dane.tag || 'tarcza',
         data: { url: dane.url || './' },
-        icon: 'icon-192.png',
-        badge: 'icon-192.png'
+        icon: 'alerto-icon-192.png',
+        badge: 'alerto-icon-192.png'
     }));
 });

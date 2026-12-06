@@ -1,0 +1,61 @@
+@page "/komunikaty"
+@inject HttpClient Http
+
+<PageTitle>Komunikaty instytucji – Alerto</PageTitle>
+
+<header class="dashboard-intro workspace-page-intro">
+    <div class="dashboard-intro-copy">
+        <h1>Komunikaty instytucji</h1>
+        <p>Ostrzeżenia meteorologiczne IMGW dla Warszawy.</p>
+    </div>
+    <button class="dashboard-locate" type="button" disabled="@laduje" @onclick="PobierzAsync">
+        <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Odśwież
+    </button>
+</header>
+
+<section class="panel mb-3" aria-label="Ostrzeżenia IMGW">
+    @if (laduje) { <Ladowanie /> }
+    else if (blad) { <p role="status">IMGW jest chwilowo niedostępne. Sprawdź aktualne komunikaty u źródła.</p> }
+    else if (dane is not null)
+    {
+        <p class="cichy">Odczyt danych IMGW: @dane.RetrievedAt.UtcDateTime.DataIGodzina()</p>
+        if (dane.Warnings.Count == 0) { <p>IMGW nie zwróciło aktualnych ostrzeżeń dla Warszawy.</p> }
+        @foreach (var wpis in dane.Warnings)
+        {
+            <article class="border-top py-3">
+                <h2 class="h5">@wpis.Title · stopień @wpis.Level</h2>
+                <p>@wpis.Description</p>
+                <small>Ważne @wpis.ValidFrom.UtcDateTime.DataIGodzina() – @wpis.ValidUntil.UtcDateTime.DataIGodzina()</small>
+                <small class="d-block">Opublikowano @wpis.PublishedAt.UtcDateTime.DataIGodzina() · IMGW-PIB</small>
+            </article>
+        }
+    }
+    <a href="https://meteo.imgw.pl/">Ostrzeżenia IMGW-PIB</a>
+</section>
+<section class="panel">
+    <h2 class="h5">Komunikaty miejskie i regionalne</h2>
+    <ul class="mb-0">
+        <li><a href="https://bezpieczna.um.warszawa.pl/">Bezpieczna Warszawa</a></li>
+        <li><a href="https://warszawa19115.pl/-/regionalny-system-ostrzegania-podstawy-funkcjonowania">Regionalny System Ostrzegania</a></li>
+    </ul>
+</section>
+
+@code {
+    private Feed? dane;
+    private bool laduje;
+    private bool blad;
+    protected override Task OnInitializedAsync() => PobierzAsync();
+
+    private async Task PobierzAsync()
+    {
+        laduje = true;
+        blad = false;
+        try { dane = await Http.GetFromJsonAsync<Feed>("api/komunikaty"); }
+        catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException) { blad = true; }
+        finally { laduje = false; }
+    }
+
+    private sealed record Feed(DateTimeOffset RetrievedAt, List<Warning> Warnings);
+    private sealed record Warning(string Title, string Level, DateTimeOffset ValidFrom, DateTimeOffset ValidUntil,
+        DateTimeOffset PublishedAt, string Description);
+}

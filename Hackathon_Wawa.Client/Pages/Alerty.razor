@@ -1,0 +1,209 @@
+@page "/powiadomienia"
+@inject AlertyService AlertyGps
+@inject Ocenianie Ocenianie
+@inject IJSRuntime JS
+
+<PageTitle>Powiadomienia – Alerto</PageTitle>
+
+<header class="dashboard-intro workspace-page-intro">
+    <div class="dashboard-intro-copy">
+        <h1>Powiadomienia o zagrożeniach</h1>
+        <p>Wybierz kategorie i zasięg alertów wokół siebie albo wokół zapisanego miasta lub miejsca.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="dashboard-locate" @onclick="ZgodaAsync"><i class="bi bi-bell" aria-hidden="true"></i> Zezwól na powiadomienia</button>
+        <button type="button" class="btn-t-jasny" @onclick="TestPowiadomieniaAsync">Wyślij powiadomienie testowe</button>
+    </div>
+</header>
+
+<div class="row g-3">
+    <div class="col-lg-6">
+        <section class="panel h-100">
+            <h2>Rodzaje zagrożeń</h2>
+            <label class="d-block mb-2"><input type="checkbox" @bind="wszystkie" /> Wszystkie rodzaje</label>
+            @foreach (var kategoria in kategorie)
+            {
+                <label class="d-block mb-2">
+                    <input type="checkbox" checked="@(wszystkie || wybrane.Contains(kategoria.Id))" disabled="@wszystkie"
+                           @onchange="e => ZmienKategorie(kategoria.Id, e.Value is true)" />
+                    <i class="bi @kategoria.Ikona" aria-hidden="true"></i> @kategoria.Nazwa
+                </label>
+            }
+            <h2 class="mt-4">Wokół mnie</h2>
+            <label class="d-block mb-2"><input type="checkbox" @bind="gps" /> Obserwuj okolice mojej lokalizacji</label>
+            <label class="form-label" for="promien-gps">Promień od mojej lokalizacji</label>
+            <select id="promien-gps" class="form-select" @bind="promienGps" disabled="@(!gps)">
+                <option value="250">250 m</option>
+                <option value="500">500 m</option>
+                <option value="1000">1 km</option>
+                <option value="2000">2 km</option>
+                <option value="5000">5 km</option>
+                <option value="10000">10 km</option>
+            </select>
+            @if (gps && !AlertyGps.GpsWlaczony)
+            {
+                <button type="button" class="btn-t-jasny mt-2" @onclick="WlaczGpsAsync">Włącz lokalizację</button>
+            }
+        </section>
+    </div>
+
+    <div class="col-lg-6">
+        <section class="panel h-100">
+            <h2>Obserwowane miejsca</h2>
+            <label class="form-label" for="miasto-alertow">Wybierz miasto</label>
+            <select id="miasto-alertow" class="form-select mb-3" @onchange="WybierzMiasto">
+                <option value="">Wybierz z listy</option>
+                @foreach (var miasto in Miasta)
+                {
+                    <option value="@miasto.Id">@miasto.Nazwa</option>
+                }
+            </select>
+            <PoleTrasy Etykieta="Lub wyszukaj inne miejsce" Wybrano="WybierzMiejsce" />
+            @if (nowe is { } punkt)
+            {
+                <p class="mb-1">Wybrano <strong>@punkt.Nazwa</strong></p>
+                <label class="form-label" for="promien-miejsca">Promień obserwacji</label>
+                <select id="promien-miejsca" class="form-select mb-2" @bind="promienMiejsca">
+                    <option value="250">250 m</option>
+                    <option value="500">500 m</option>
+                    <option value="1000">1 km</option>
+                    <option value="2000">2 km</option>
+                    <option value="5000">5 km</option>
+                    <option value="10000">10 km</option>
+                    <option value="20000">20 km</option>
+                    <option value="30000">30 km</option>
+                </select>
+                <button type="button" class="btn-t-jasny" @onclick="DodajMiejsce">Dodaj do obserwowanych</button>
+            }
+            <ul class="list-unstyled mt-3">
+                @foreach (var miejsce in miejsca)
+                {
+                    <li class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                        <span><strong>@miejsce.Nazwa</strong> · @(((double)miejsce.PromienM).Metry())</span>
+                        <button type="button" class="btn-t-tekst" @onclick="() => miejsca.Remove(miejsce)" aria-label="Usuń @miejsce.Nazwa">Usuń</button>
+                    </li>
+                }
+            </ul>
+        </section>
+    </div>
+</div>
+
+<button type="button" class="btn-t mt-3" @onclick="ZapiszAsync" disabled="@zapisuje">Zapisz preferencje</button>
+@if (komunikat is not null)
+{
+    <p class="dashboard-notice mt-3" role="status">@komunikat</p>
+}
+<p class="cichy mt-3">Filtry działają, gdy aplikacja jest uruchomiona. Do obserwowania zapisanych miejsc nie potrzebujesz GPS.</p>
+
+@code {
+    private static readonly PunktBezpieczny[] Miasta =
+    [
+        new() { Id = "warszawa", Nazwa = "Warszawa", Lat = 52.2297, Lng = 21.0122 },
+        new() { Id = "krakow", Nazwa = "Kraków", Lat = 50.0647, Lng = 19.9450 },
+        new() { Id = "lodz", Nazwa = "Łódź", Lat = 51.7592, Lng = 19.4560 },
+        new() { Id = "wroclaw", Nazwa = "Wrocław", Lat = 51.1079, Lng = 17.0385 },
+        new() { Id = "poznan", Nazwa = "Poznań", Lat = 52.4064, Lng = 16.9252 },
+        new() { Id = "gdansk", Nazwa = "Gdańsk", Lat = 54.3520, Lng = 18.6466 }
+    ];
+
+    private void WybierzMiasto(ChangeEventArgs args)
+    {
+        nowe = Miasta.FirstOrDefault(miasto => miasto.Id == args.Value?.ToString());
+        if (nowe is not null) promienMiejsca = 20000;
+    }
+
+    private List<Kategoria> kategorie = [];
+    private readonly HashSet<int> wybrane = [];
+    private List<ObserwowaneMiejsce> miejsca = [];
+    private PunktBezpieczny? nowe;
+    private bool wszystkie = true;
+    private bool gps = true;
+    private bool zapisuje;
+    private int promienGps = 1000;
+    private int promienMiejsca = 1000;
+    private string? komunikat;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await AlertyGps.InicjalizujAsync();
+        var filtry = AlertyGps.Filtry;
+        wszystkie = filtry.Kategorie is null;
+        gps = filtry.Gps;
+        promienGps = filtry.PromienGpsM ?? 1000;
+        miejsca = [.. filtry.Miejsca];
+        kategorie = (await Ocenianie.KategorieAsync()).Where(k => !k.PunktPomocy && !k.Wrazliwa).ToList();
+        wybrane.UnionWith(filtry.Kategorie ?? kategorie.Select(k => k.Id).ToArray());
+    }
+
+    private void ZmienKategorie(int id, bool wlaczona)
+    {
+        if (wlaczona) wybrane.Add(id);
+        else wybrane.Remove(id);
+    }
+
+    private void WybierzMiejsce(PunktBezpieczny punkt)
+    {
+        nowe = punkt;
+    }
+
+    private void DodajMiejsce()
+    {
+        if (nowe is not { } punkt) return;
+        miejsca.RemoveAll(p => p.Lat == punkt.Lat && p.Lng == punkt.Lng);
+        miejsca.Add(new(punkt.Nazwa, punkt.Lat, punkt.Lng, promienMiejsca));
+        nowe = null;
+        komunikat = null;
+    }
+
+    private async Task WlaczGpsAsync()
+    {
+        var wlaczono = await AlertyGps.WlaczGpsAsync();
+        komunikat = wlaczono ? "Włączono lokalizację. Zapisz preferencje, aby zastosować wybrany promień." : AlertyGps.BladGps;
+    }
+
+    private async Task ZgodaAsync()
+    {
+        try
+        {
+            var zgoda = await JS.InvokeAsync<string>("tarcza.prosOPowiadomienia");
+            komunikat = zgoda switch
+            {
+                "granted" => "Zezwolono na powiadomienia.",
+                "brak" => "Przeglądarka nie udostępnia powiadomień systemowych.",
+                _ => "Powiadomienia na urządzeniu możesz włączyć w ustawieniach przeglądarki."
+            };
+        }
+        catch (JSException)
+        {
+            komunikat = "Przeglądarka nie udostępnia powiadomień systemowych.";
+        }
+    }
+
+    private async Task TestPowiadomieniaAsync()
+    {
+        try
+        {
+            var wyslano = await JS.InvokeAsync<bool>("tarcza.powiadomienieSystemowe",
+                "Powiadomienie testowe Alerto", "Tak będą wyglądały alerty o zagrożeniach na tym urządzeniu.", "powiadomienia");
+            komunikat = wyslano ? "Wysłano powiadomienie testowe." : "Powiadomienie nie dotarło. Sprawdź zgodę i ustawienia powiadomień przeglądarki.";
+        }
+        catch (JSException)
+        {
+            komunikat = "Przeglądarka nie udostępnia powiadomień systemowych.";
+        }
+    }
+
+    private async Task ZapiszAsync()
+    {
+        zapisuje = true;
+        try
+        {
+            await AlertyGps.ZapiszFiltryAsync(new(gps, promienGps, wszystkie ? null : wybrane.ToArray(), miejsca.ToArray()));
+            komunikat = "Zapisano preferencje powiadomień na tym urządzeniu.";
+        }
+        finally
+        {
+            zapisuje = false;
+        }
+    }
+}

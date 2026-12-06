@@ -1,0 +1,43 @@
+{
+  "title": "Warszawa · pakiet demonstracyjny",
+  "demo": true,
+  "bbox": [20.90, 52.15, 21.16, 52.33],
+  "map": {
+    "type": "FeatureCollection",
+    "features": [
+      {"type":"Feature","properties":{"kind":"water","name":"Wisła"},"geometry":{"type":"LineString","coordinates":[[21.110,52.15],[21.096,52.169],[21.061,52.194],[21.045,52.217],[21.033,52.245],[21.013,52.268],[20.989,52.301],[20.952,52.33]]}},
+      {"type":"Feature","properties":{"kind":"park","name":"Las Bielański"},"geometry":{"type":"Polygon","coordinates":[[[20.936,52.291],[20.958,52.294],[20.960,52.316],[20.934,52.315],[20.936,52.291]]]}},
+      {"type":"Feature","properties":{"kind":"park","name":"Łazienki Królewskie"},"geometry":{"type":"Polygon","coordinates":[[[21.022,52.209],[21.037,52.210],[21.040,52.221],[21.024,52.223],[21.022,52.209]]]}},
+      {"type":"Feature","properties":{"kind":"park","name":"Park Skaryszewski"},"geometry":{"type":"Polygon","coordinates":[[[21.052,52.235],[21.074,52.235],[21.073,52.247],[21.053,52.246],[21.052,52.235]]]}},
+      {"type":"Feature","properties":{"kind":"road","name":"Aleje Jerozolimskie"},"geometry":{"type":"LineString","coordinates":[[20.907,52.200],[20.952,52.213],[20.987,52.224],[21.012,52.231],[21.037,52.234],[21.067,52.241],[21.112,52.248]]}},
+      {"type":"Feature","properties":{"kind":"road","name":"Trasa Łazienkowska"},"geometry":{"type":"LineString","coordinates":[[20.909,52.205],[20.966,52.213],[21.004,52.218],[21.046,52.219],[21.081,52.227],[21.151,52.236]]}},
+      {"type":"Feature","properties":{"kind":"road","name":"Trasa W–Z"},"geometry":{"type":"LineString","coordinates":[[20.906,52.241],[20.958,52.245],[20.999,52.246],[21.025,52.251],[21.050,52.254],[21.104,52.258],[21.155,52.270]]}},
+      {"type":"Feature","properties":{"kind":"road","name":"Marszałkowska"},"geometry":{"type":"LineString","coordinates":[[21.018,52.217],[21.015,52.224],[21.011,52.232],[21.004,52.244]]}},
+      {"type":"Feature","properties":{"kind":"road","name":"Aleja Niepodległości"},"geometry":{"type":"LineString","coordinates":[[21.028,52.167],[21.014,52.190],[21.005,52.211],[21.000,52.236],[20.990,52.255],[20.974,52.276],[20.953,52.310]]}},
+      {"type":"Feature","properties":{"kind":"road","name":"Targowa"},"geometry":{"type":"LineString","coordinates":[[21.048,52.235],[21.038,52.250],[21.032,52.266],[21.036,52.291]]}},
+      {"type":"Feature","properties":{"kind":"label","name":"Śródmieście"},"geometry":{"type":"Point","coordinates":[21.008,52.241]}},
+      {"type":"Feature","properties":{"kind":"label","name":"Mokotów"},"geometry":{"type":"Point","coordinates":[21.022,52.186]}},
+      {"type":"Feature","properties":{"kind":"label","name":"Praga"},"geometry":{"type":"Point","coordinates":[21.063,52.259]}},
+      {"type":"Feature","properties":{"kind":"label","name":"Wola"},"geometry":{"type":"Point","coordinates":[20.968,52.234]}}
+    ]
+  },
+  "poi": {
+    "type": "FeatureCollection",
+    "features": [
+      {"type":"Feature","properties":{"id":"s1","name":"Przykładowy schron · Śródmieście","kind":"shelter"},"geometry":{"type":"Point","coordinates":[21.009,52.232]}},
+      {"type":"Feature","properties":{"id":"s2","name":"Przykładowy schron · Praga","kind":"shelter"},"geometry":{"type":"Point","coordinates":[21.052,52.254]}},
+      {"type":"Feature","properties":{"id":"h1","name":"Przykładowy punkt szpitalny · Wola","kind":"hospital"},"geometry":{"type":"Point","coordinates":[20.977,52.239]}},
+      {"type":"Feature","properties":{"id":"h2","name":"Przykładowy punkt szpitalny · Mokotów","kind":"hospital"},"geometry":{"type":"Point","coordinates":[21.021,52.199]}},
+      {"type":"Feature","properties":{"id":"w1","name":"Przykładowa studnia oligoceńska","kind":"water"},"geometry":{"type":"Point","coordinates":[21.016,52.218]}},
+      {"type":"Feature","properties":{"id":"p1","name":"Przykładowa apteka","kind":"pharmacy"},"geometry":{"type":"Point","coordinates":[21.035,52.249]}}
+    ]
+  },
+  "hazards": {
+    "type": "FeatureCollection",
+    "features": [
+      {"type":"Feature","properties":{"id":"951460e8-156d-46c8-a16a-17fd3b697ead","kind":"chemical","windSpeed":26,"windFrom":280},"geometry":{"type":"Point","coordinates":[21.005,52.223]}},
+      {"type":"Feature","properties":{"id":"e7ecd840-29fb-48cf-9193-ebae92c8959c","kind":"fire","windSpeed":12,"windFrom":190},"geometry":{"type":"Point","coordinates":[21.045,52.245]}},
+      {"type":"Feature","properties":{"id":"c0f90fd7-960b-43f0-a434-214c7c24fbc0","kind":"flood"},"geometry":{"type":"Point","coordinates":[20.991,52.224]}}
+    ]
+  }
+}

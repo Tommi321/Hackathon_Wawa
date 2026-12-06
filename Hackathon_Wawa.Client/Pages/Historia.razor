@@ -1,0 +1,171 @@
+@page "/historia"
+@page "/historia/{Id:int}"
+@inject HttpClient Http
+@inject Ocenianie Ocenianie
+@inject PamiecLokalna Pamiec
+
+<PageTitle>Historia zdarzeń – Alerto</PageTitle>
+
+<header class="dashboard-intro workspace-page-intro">
+    <div class="dashboard-intro-copy">
+        <h1>@(Id is null && Powiazane ? "Powiązane zgłoszenia" : "Historia zdarzeń")</h1>
+        <p>@(Id is null && Powiazane ? "Zgłoszenia różnych osób o podobnym zdarzeniu z ostatnich 7 dni." : Id is null ? "Zgłoszenia z ostatnich 30 dni." : "Oś czasu i zgłoszenia z okolicy.")</p>
+    </div>
+    <NavLink class="dashboard-locate" href="@(Id is null ? "" : "historia")">@(Id is null ? "Wróć do mapy" : "Wróć do archiwum")</NavLink>
+</header>
+
+@if (Id is int id)
+{
+    <section class="panel mb-3">
+        <div class="d-flex justify-content-between gap-2"><h2 class="h5">Zgłoszenie #@id</h2><NavLink href="@($"zgloszenia/{id}")">Szczegóły na mapie</NavLink></div>
+        @if (osCzasu.Count > 0)
+        {
+            <ol class="list-group list-group-flush">
+                @foreach (var wpis in osCzasu)
+                {
+                    <li class="list-group-item"><time datetime="@wpis.CreatedAt.ToString("O")">@wpis.CreatedAt.DataIGodzina()</time> · @wpis.Action</li>
+                }
+            </ol>
+        }
+    </section>
+    <h2 class="h5">Powiązane zgłoszenia</h2>
+    <p class="cichy">Ta sama kategoria, do 150 m i do 2 godzin od wybranego zgłoszenia.</p>
+}
+else if (!Powiazane)
+{
+    <NavLink class="btn-t-jasny mb-3" href="historia?widok=powiazane">Pokaż powiązane zgłoszenia</NavLink>
+    <form class="panel mb-3" @onsubmit="WczytajAsync" @onsubmit:preventDefault>
+        <div class="d-flex flex-wrap gap-3 align-items-end">
+            <div>
+                <label class="form-label" for="arch-kategoria">Kategoria</label>
+                <select class="form-select" id="arch-kategoria" @bind="kategoria">
+                    <option value="0">Wszystkie kategorie</option>
+                    @foreach (var k in kategorie) { <option value="@k.Id">@k.Nazwa</option> }
+                </select>
+            </div>
+            <div>
+                <label class="form-label" for="arch-status">Status</label>
+                <select class="form-select" id="arch-status" @bind="status">
+                    <option value="">Wszystkie statusy</option><option value="true">Aktywne</option><option value="false">Zakończone i wygasłe</option>
+                </select>
+            </div>
+            <button class="btn-t" type="submit" disabled="@laduje">Pokaż</button>
+        </div>
+    </form>
+}
+
+@if (zPamieci is { } dataKopii)
+{
+    <p class="dashboard-notice" role="status">Zapisana kopia z @dataKopii.DataIGodzina().</p>
+}
+
+@if (laduje) { <Ladowanie /> }
+else if (blad is not null) { <p class="dashboard-notice" role="status">@blad</p> }
+else if (Id is null && Powiazane)
+{
+    <NavLink class="btn-t-jasny mb-3" href="historia">Otwórz archiwum</NavLink>
+    @if (grupy.Count == 0) { <p>Brak grup powiązanych zgłoszeń.</p> }
+    @foreach (var grupa in grupy.Where(g => g.Reports.Count > 0))
+    {
+        <section class="panel mb-3">
+            <h2 class="h5">@(kategorie.FirstOrDefault(k => k.Id == grupa.Reports[0].KategoriaId)?.Nazwa ?? "Zdarzenie") · @grupa.Reports.Count zgłoszenia</h2>
+            <ul class="mb-0">
+                @foreach (var zgloszenie in grupa.Reports)
+                {
+                    <li><NavLink href="@($"historia/{zgloszenie.Id}")">#@zgloszenie.Id · @zgloszenie.DataObserwacji.DataIGodzina()</NavLink> @zgloszenie.Opis</li>
+                }
+            </ul>
+        </section>
+    }
+}
+else if (zgloszenia.Count == 0) { <p>Brak zgłoszeń do wyświetlenia.</p> }
+else
+{
+    <div class="list-group">
+        @foreach (var z in zgloszenia)
+        {
+            <a class="list-group-item list-group-item-action" href="@(Id is null ? $"historia/{z.Id}" : $"zgloszenia/{z.Id}")">
+                <strong>@(kategorie.FirstOrDefault(k => k.Id == z.KategoriaId)?.Nazwa ?? "Zgłoszenie") #@z.Id</strong>
+                <span class="cichy"> · @z.DataObserwacji.DataIGodzina() · @z.Status.Nazwa()</span>
+                @if (!string.IsNullOrWhiteSpace(z.Opis)) { <div>@z.Opis</div> }
+            </a>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public int? Id { get; set; }
+    [SupplyParameterFromQuery(Name = "widok")] public string? Widok { get; set; }
+    private bool Powiazane => Widok == "powiazane";
+    private int kategoria;
+    private string status = "";
+    private bool laduje;
+    private string? blad;
+    private DateTime? zPamieci;
+    private List<Kategoria> kategorie = [];
+    private List<Zgloszenie> zgloszenia = [];
+    private List<Wpis> osCzasu = [];
+    private List<Grupa> grupy = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        kategorie = await Ocenianie.KategorieAsync();
+        await WczytajAsync();
+    }
+
+    private async Task WczytajAsync()
+    {
+        laduje = true;
+        blad = null;
+        zPamieci = null;
+        zgloszenia = [];
+        osCzasu = [];
+        grupy = [];
+
+        var id = Id;
+        var powiazane = Powiazane;
+        var rodzaj = id.HasValue ? "szczegoly" : powiazane ? "grupy" : "archiwum";
+        var klucz = $"tarcza-historia-{rodzaj}";
+        var widok = id.HasValue ? $"{id}" : powiazane ? "" : $"{kategoria}:{status}";
+        try
+        {
+            if (id is int reportId)
+            {
+                osCzasu = await Http.GetFromJsonAsync<List<Wpis>>($"api/zgloszenia/{reportId}/historia") ?? [];
+                zgloszenia = await Http.GetFromJsonAsync<List<Zgloszenie>>($"api/zgloszenia/{reportId}/powiazane") ?? [];
+            }
+            else if (powiazane)
+            {
+                grupy = await Http.GetFromJsonAsync<List<Grupa>>("api/zgloszenia/grupy") ?? [];
+            }
+            else
+            {
+                var query = new List<string>();
+                if (kategoria > 0) query.Add($"category={kategoria}");
+                if (status is "true" or "false") query.Add($"active={status}");
+                zgloszenia = await Http.GetFromJsonAsync<List<Zgloszenie>>("api/zgloszenia/historia?" + string.Join("&", query)) ?? [];
+            }
+
+            await Pamiec.ZapiszAsync(klucz, new Kopia(widok, DateTime.UtcNow, zgloszenia, osCzasu, grupy));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+        {
+            var kopia = await Pamiec.WczytajAsync<Kopia>(klucz);
+            if (kopia is not null && kopia.Widok == widok && ex is not HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound })
+            {
+                zgloszenia = kopia.Zgloszenia;
+                osCzasu = kopia.OsCzasu;
+                grupy = kopia.Grupy;
+                zPamieci = kopia.Data;
+            }
+            else
+                blad = "Ten widok historii jest niedostępny. Otwórz go przy połączeniu z serwerem.";
+        }
+        finally { laduje = false; }
+    }
+
+    private sealed record Kopia(string Widok, DateTime Data, List<Zgloszenie> Zgloszenia, List<Wpis> OsCzasu, List<Grupa> Grupy);
+
+    private sealed record Grupa(List<Zgloszenie> Reports);
+    private sealed record Wpis(string Action, DateTime CreatedAt);
+}

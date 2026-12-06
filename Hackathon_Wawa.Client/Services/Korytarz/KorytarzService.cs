@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Configuration;
 using Microsoft.JSInterop;
 using Tarcza.Services.Radar;
@@ -30,6 +31,7 @@ public sealed class KorytarzService : IDisposable
     private readonly Ocenianie ocenianie;
     private readonly KolejkaOfflineService kolejka;
     private readonly AlertyService alerty;
+    private readonly SesjaService sesja;
     private readonly PogodaService pogoda;
     private readonly PunktyOfflineService punkty;
     private readonly IJSRuntime js;
@@ -47,11 +49,13 @@ public sealed class KorytarzService : IDisposable
     private string? podpisRadaru;
 
     public KorytarzService(Ocenianie ocenianie, KolejkaOfflineService kolejka, AlertyService alerty,
-        PogodaService pogoda, PunktyOfflineService punkty, IJSRuntime js, IConfiguration konfiguracja, RadarService radar)
+        PogodaService pogoda, PunktyOfflineService punkty, IJSRuntime js, IConfiguration konfiguracja, NavigationManager nawigacja,
+        SesjaService sesja, RadarService radar)
     {
         this.ocenianie = ocenianie;
         this.kolejka = kolejka;
         this.alerty = alerty;
+        this.sesja = sesja;
         this.pogoda = pogoda;
         this.punkty = punkty;
         this.js = js;
@@ -59,7 +63,7 @@ public sealed class KorytarzService : IDisposable
 
         var adres = konfiguracja["Korytarz:AdresApi"];
         if (string.IsNullOrWhiteSpace(adres) && konfiguracja["Dane:Tryb"] == "Api")
-            adres = konfiguracja["Dane:AdresApi"];
+            adres = konfiguracja["Dane:AdresApi"] ?? nawigacja.BaseUri;
         if (!string.IsNullOrWhiteSpace(adres))
             api = new HttpClient { BaseAddress = new Uri(adres), Timeout = TimeSpan.FromSeconds(20) };
 
@@ -67,11 +71,56 @@ public sealed class KorytarzService : IDisposable
         kolejka.Zmiana += PoZmianieKolejki;
         alerty.Zmiana += PoZmianiePozycji;
         radar.Zmiana += PoZmianieRadaru;
+        sesja.Zmiana += PoZmianieKolejki;
+    }
+
+    private sealed record ZnalezioneMiejsce(string Id, string Name, PolozenieMiejsca Location);
+    private sealed record PolozenieMiejsca(double Lat, double Lon);
+
+    public async Task<List<PunktBezpieczny>> SzukajMiejscAsync(string query, CancellationToken token)
+    {
+        if (api is not null)
+        {
+            try
+            {
+                using var response = await api.PostAsJsonAsync("api/corridor/places", new { query }, Json, token);
+                if (response.IsSuccessStatusCode &&
+                    await response.Content.ReadFromJsonAsync<List<ZnalezioneMiejsce>>(Json, token) is { Count: > 0 } wyniki)
+                {
+                    return wyniki.Select(p => new PunktBezpieczny
+                    {
+                        Id = p.Id, Nazwa = p.Name, Lat = p.Location.Lat, Lng = p.Location.Lon
+                    }).ToList();
+                }
+            }
+            catch (Exception ex) when (ex is HttpRequestException or JsonException ||
+                                       ex is OperationCanceledException && !token.IsCancellationRequested)
+            {
+                // Lokalna baza punktów jest dostępna również bez połączenia.
+            }
+        }
+
+        await punkty.InicjalizujAsync().WaitAsync(token);
+        return punkty.Baza.Punkty
+            .Where(p => p.Nazwa.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+            .Take(6).ToList();
+    }
+
+    public void UstawCel(PunktBezpieczny cel)
+    {
+        WybranyCel = cel;
+        Trasa = null;
+        Blad = null;
+        Zmiana?.Invoke();
     }
 
     // ---------- Stan dla UI ----------
 
     public IReadOnlyList<StrefaRazenia> Strefy { get; private set; } = [];
+    public IReadOnlyList<ZnacznikZgloszenia> Zgloszenia { get; private set; } = [];
+
+    public sealed record ZnacznikZgloszenia(string Id, int? ZgloszenieId, string Nazwa, string Ikona, PunktGeo Polozenie,
+        RodzajZagrozenia Rodzaj, bool Potwierdzona, string Opis, double? ZasiegM);
 
     public TrasaEwakuacji? Trasa { get; private set; }
 
@@ -123,7 +172,7 @@ public sealed class KorytarzService : IDisposable
             StartZGps = true;
         }
 
-        if (ocenianie.Ostatnie is null)
+        if (kolejka.Online || ocenianie.Ostatnie is null)
         {
             try { await ocenianie.PobierzWszystkieAsync(); }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { }
@@ -143,6 +192,7 @@ public sealed class KorytarzService : IDisposable
 
     public void UstawStart(PunktGeo start, bool zGps)
     {
+        if (!zGps && Start != start) Trasa = null;
         Start = start;
         StartZGps = zGps;
         Blad = null;
@@ -189,6 +239,15 @@ public sealed class KorytarzService : IDisposable
         if (Start is not { } start)
         {
             Blad = "Wskaż, skąd wyruszasz: użyj lokalizacji albo kliknij swoje miejsce na mapie.";
+            Zmiana?.Invoke();
+            return;
+        }
+
+        if (Wyznaczam) return;
+        if ((cel ?? WybranyCel) is { } celTrasy &&
+            Geo.OdlegloscM(start.Lat, start.Lng, celTrasy.Lat, celTrasy.Lng) < 10)
+        {
+            Blad = "Wybierz dwa różne miejsca.";
             Zmiana?.Invoke();
             return;
         }
@@ -389,30 +448,47 @@ public sealed class KorytarzService : IDisposable
     {
         var kategorie = await ocenianie.KategorieAsync();
         var wiatr = aktywny ? await pogoda.PobierzAsync(Srodek, kolejka.Online) : pogoda.Aktualny;
-        var lista = new List<StrefaRazenia>();
+        var strefy = new List<StrefaRazenia>();
+        var znaczniki = new List<ZnacznikZgloszenia>();
+        var teraz = DateTime.UtcNow;
+        var zapisane = ocenianie.Ostatnie ?? [];
 
-        foreach (var w in ocenianie.Ostatnie ?? [])
+        foreach (var w in zapisane)
         {
-            if (!w.Otwarte || w.PunktPomocy) continue;
+            if (!w.Otwarte || w.Z.Status == StatusZgloszenia.Nieaktualne || w.Z.WygasaO <= teraz) continue;
             bool potwierdzona = w.Z.Status is StatusZgloszenia.Potwierdzone or StatusZgloszenia.Zweryfikowane;
-            var strefa = StrefyRazenia.Wyznacz($"z{w.Z.Id}", w.Z.Id, w.Kategoria, new PunktGeo(w.Z.Lat, w.Z.Lng),
-                w.Ocena.PromienStrefyM, potwierdzona, wiatr);
-            if (strefa is not null) lista.Add(strefa);
+            DodajZgloszenie($"z{w.Z.Id}", w.Z.Id, w.Kategoria, new PunktGeo(w.Z.Lat, w.Z.Lng),
+                w.Ocena.PromienStrefyM, potwierdzona, oczekuje: false);
         }
 
-        // Twoje zgłoszenia, które jeszcze nie dotarły na serwer (offline) – też omijamy
+        var zapisaneOperacje = zapisane.Select(w => w.Z.IdLokalne).ToHashSet();
         foreach (var op in kolejka.OczekujaceZgloszenia)
         {
-            if (op.Zgloszenie is not { } z || kategorie.FirstOrDefault(k => k.Id == z.KategoriaId) is not { } kategoria) continue;
-            var strefa = StrefyRazenia.Wyznacz($"l{op.Id:N}", null, kategoria, new PunktGeo(z.Lat, z.Lng),
-                kategoria.PromienStrefyM, false, wiatr);
-            if (strefa is not null) lista.Add(strefa with { Opis = strefa.Opis + " Twoje zgłoszenie – czeka na wysłanie." });
+            if (op.UzytkownikId != (sesja.Aktualny?.Id ?? 0) || op.Zgloszenie is not { } z ||
+                zapisaneOperacje.Contains(z.IdLokalne) ||
+                kategorie.FirstOrDefault(k => k.Id == z.KategoriaId) is not { } kategoria) continue;
+
+            DodajZgloszenie($"l{op.Id:N}", null, kategoria, new PunktGeo(z.Lat, z.Lng),
+                kategoria.PromienStrefyM, potwierdzona: false, oczekuje: true);
         }
 
         // Radar rozchodzenia się kryzysu: omijamy też obszar, do którego zjawisko dotrze w ciągu godziny
-        lista.AddRange(radar.StrefyDoOminiecia());
+        strefy.AddRange(radar.StrefyDoOminiecia());
 
-        Strefy = lista;
+        Strefy = strefy;
+        Zgloszenia = znaczniki;
+
+        void DodajZgloszenie(string id, int? zgloszenieId, Kategoria kategoria, PunktGeo punkt, double promien,
+            bool potwierdzona, bool oczekuje)
+        {
+            var strefa = kategoria.PunktPomocy ? null :
+                StrefyRazenia.Wyznacz(id, zgloszenieId, kategoria, punkt, promien, potwierdzona, wiatr);
+            string opis = strefa?.Opis ?? "Zgłoszenie informacyjne";
+            if (oczekuje) opis += " · czeka na wysłanie";
+            if (strefa is not null) strefy.Add(strefa with { Opis = opis });
+            znaczniki.Add(new(id, zgloszenieId, kategoria.Nazwa, kategoria.Ikona, punkt,
+                strefa?.Rodzaj ?? RodzajZagrozenia.Brak, potwierdzona, opis, strefa?.ZasiegM));
+        }
     }
 
     private async Task SprawdzTraseAsync()
@@ -533,6 +609,7 @@ public sealed class KorytarzService : IDisposable
         kolejka.Zmiana -= PoZmianieKolejki;
         alerty.Zmiana -= PoZmianiePozycji;
         radar.Zmiana -= PoZmianieRadaru;
+        sesja.Zmiana -= PoZmianieKolejki;
     }
 
     private sealed record OdczytGps(double Lat, double Lng, int? Dokladnosc);

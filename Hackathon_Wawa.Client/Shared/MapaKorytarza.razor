@@ -17,6 +17,7 @@
 
 @code {
     [Parameter] public IReadOnlyList<StrefaRazenia> Strefy { get; set; } = [];
+    [Parameter] public IReadOnlyList<KorytarzService.ZnacznikZgloszenia> Zgloszenia { get; set; } = [];
     [Parameter] public IReadOnlyList<PunktBezpieczny> Punkty { get; set; } = [];
     [Parameter] public IReadOnlyCollection<TypPunktu> TypyWidoczne { get; set; } = [];
     [Parameter] public TrasaEwakuacji? Trasa { get; set; }
@@ -35,6 +36,7 @@
     private bool niedostepna;
 
     private string? wyslaneStrefy;
+    private IReadOnlyList<KorytarzService.ZnacznikZgloszenia>? wyslaneZgloszenia;
     private IReadOnlyList<PunktBezpieczny>? wyslanePunkty;
     private string? wyslaneTypy;
     private TrasaEwakuacji? wyslanaTrasa;
@@ -76,6 +78,11 @@
         {
             wyslaneStrefy = podpisStref;
             dane["strefy"] = StrefyGeoJson();
+        }
+
+        if (wyslaneZgloszenia is null || !Zgloszenia.SequenceEqual(wyslaneZgloszenia))
+        {
+            wyslaneZgloszenia = Zgloszenia;
             dane["zrodla"] = ZrodlaGeoJson();
         }
 
@@ -183,7 +190,9 @@
         properties = new
         {
             id = s.Id,
+            zgloszenieId = s.ZgloszenieId,
             nazwa = s.Nazwa,
+            ikona = s.Ikona,
             rodzaj = s.Rodzaj.ToString(),
             potwierdzona = s.Potwierdzona,
             opis = s.Opis,
@@ -192,14 +201,16 @@
         geometry = new { type = "Polygon", coordinates = new[] { s.Obrys.Append(s.Obrys[0]).Select(p => new[] { p.Lng, p.Lat }).ToArray() } }
     }));
 
-    private object ZrodlaGeoJson() => Kolekcja(Strefy.Select(s => Punkt(s.Zrodlo.Lat, s.Zrodlo.Lng, new
+    private object ZrodlaGeoJson() => Kolekcja(Zgloszenia.Select(z => Punkt(z.Polozenie.Lat, z.Polozenie.Lng, new
     {
-        id = s.Id,
-        nazwa = s.Nazwa,
-        rodzaj = s.Rodzaj.ToString(),
-        potwierdzona = s.Potwierdzona,
-        opis = s.Opis,
-        zasieg = s.ZasiegM.Metry()
+        id = z.Id,
+        zgloszenieId = z.ZgloszenieId,
+        nazwa = z.Nazwa,
+        ikona = z.Ikona,
+        rodzaj = z.Rodzaj.ToString(),
+        potwierdzona = z.Potwierdzona,
+        opis = z.Opis,
+        zasieg = z.ZasiegM?.Metry()
     })));
 
     private object PunktyGeoJson() => Kolekcja(Punkty.Select(p => Punkt(p.Lat, p.Lng, new

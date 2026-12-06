@@ -7,7 +7,7 @@
 @inject RadarService Radar
 @implements IDisposable
 
-<PageTitle>Mapa zagrożeń – Tarcza</PageTitle>
+<PageTitle>Alerto</PageTitle>
 
 <header class="dashboard-intro">
     <div class="dashboard-intro-copy">
@@ -25,12 +25,11 @@
     </div>
 </header>
 
-@if (Sesja.Aktualny is { } uzytkownik && !Sesja.MozeZglaszac)
+@if (Sesja.Aktualny is not null && !Sesja.MozeZglaszac && Dane is not ApiDaneService)
 {
-    <a class="dashboard-notice" href="@(Dane is ApiDaneService ? (uzytkownik.EmailPotwierdzony ? "logowanie" : "potwierdz-email") : "weryfikacja")">
+    <a class="dashboard-notice" href="weryfikacja">
         <i class="bi bi-person-check" aria-hidden="true"></i>
-        <span>@(Dane is ApiDaneService && !uzytkownik.EmailPotwierdzony
-            ? "Dokończ aktywację konta" : "Sprawdź status weryfikacji konta")</span>
+        <span>Sprawdź status weryfikacji konta</span>
         <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
     </a>
 }
@@ -115,7 +114,7 @@ else
             <div class="dashboard-panel-header">
                 <div><h2 id="dashboard-map-title">Mapa zdarzeń</h2><p>Wybierz znacznik, aby zobaczyć szczegóły</p></div>
                 <div class="dashboard-map-tools">
-                    <span class="dashboard-map-label"><i class="bi bi-layers" aria-hidden="true"></i> @widoczne.Count na mapie</span>
+                    <span class="dashboard-map-label"><i class="bi bi-layers" aria-hidden="true"></i> @WidoczneNaMapie.Count na mapie</span>
                     @* Tryb demo na prezentację: para zgłoszeń skażenia → stożki 15/30/60 min → alert dla osób w stożku *@
                     @if (Radar.DemoAktywne)
                     {
@@ -132,7 +131,23 @@ else
                     }
                 </div>
             </div>
-            <MapaZgloszen Zgloszenia="widoczne" Obiekty="obiekty" Oczekujace="Kolejka.OczekujaceZgloszenia.Where(op => op.UzytkownikId == Sesja.Aktualny?.Id).ToList()" Kategorie="kategorie"
+            <div class="filtry-grupa mb-2" role="group" aria-label="Warstwy mapy">
+                <label><input type="checkbox" @bind="warstwaPomocy" /> Punkty pomocy</label>
+                @if (warstwaPomocy)
+                {
+                    @foreach (var typ in TypyObiektow)
+                    {
+                        <label @key="typ"><input type="checkbox" checked="@warstwyObiektow.Contains(typ)"
+                            @onchange="e => ZmienWarstweObiektow(typ, e.Value is true)" />
+                            <i class="bi @typ.Ikona()" aria-hidden="true"></i> @EtykietaWarstwy(typ)
+                        </label>
+                    }
+                }
+                <label><input type="checkbox" @bind="warstwaDrogowa" /> Utrudnienia drogowe</label>
+                <label><input type="checkbox" @bind="warstwaPozostala" /> Pozostałe zagrożenia</label>
+                <a href="komunikaty">Komunikaty instytucji</a>
+            </div>
+            <MapaZgloszen Zgloszenia="WidoczneNaMapie" Obiekty="ObiektyNaMapie" Oczekujace="Kolejka.OczekujaceZgloszenia.Where(op => op.UzytkownikId == (Sesja.Aktualny?.Id ?? 0)).ToList()" Kategorie="kategorie"
                           Pozycja="Alerty.Pozycja ?? PozycjaDemo" Podazaj="Alerty.SpacerTrwa" Wysokosc="clamp(385px, 52vh, 590px)"
                           Zjawiska="Radar.Zjawiska" Osoby="Radar.Osoby" Dopasowanie="Radar.Dopasowanie" />
             @if (Radar.Zjawiska.Count > 0)
@@ -251,7 +266,7 @@ else
 }
 
 <section class="dashboard-shortcuts" aria-labelledby="workspace-tools">
-    <h2 id="workspace-tools">Narzędzia Tarczy</h2>
+    <h2 id="workspace-tools">Narzędzia Alerto</h2>
     <div class="dashboard-shortcut-grid">
         <a href="korytarz" class="workspace-shortcut">
             <i class="bi bi-signpost-split" aria-hidden="true"></i><span><strong>Bezpieczny korytarz</strong><small>Trasa do schronu lub punktu zbiórki z ominięciem stref</small></span><i class="bi bi-arrow-up-right" aria-hidden="true"></i>
@@ -275,6 +290,34 @@ else
     private List<ZgloszenieWidok> widoczne = new();
     private List<ZgloszenieWidok> lista = new();
     private List<ObiektKrytyczny> obiekty = new();
+    private bool warstwaPomocy = true;
+    private bool warstwaDrogowa = true;
+    private bool warstwaPozostala = true;
+    private IEnumerable<TypObiektu> TypyObiektow => obiekty.Select(o => o.Typ).Distinct().Order();
+    private readonly HashSet<TypObiektu> warstwyObiektow = Enum.GetValues<TypObiektu>()
+        .Where(typ => typ != TypObiektu.Apteka).ToHashSet();
+    private List<ObiektKrytyczny> ObiektyNaMapie => warstwaPomocy
+        ? obiekty.Where(o => warstwyObiektow.Contains(o.Typ)).ToList()
+        : [];
+
+    private void ZmienWarstweObiektow(TypObiektu typ, bool widoczna)
+    {
+        if (widoczna) warstwyObiektow.Add(typ);
+        else warstwyObiektow.Remove(typ);
+    }
+
+    private static string EtykietaWarstwy(TypObiektu typ) => typ switch
+    {
+        TypObiektu.Szpital => "Szpitale",
+        TypObiektu.Apteka => "Apteki",
+        TypObiektu.PunktZbiorki => "Punkty zbiórki",
+        TypObiektu.Schron => "Schronienia",
+        TypObiektu.PunktWody => "Punkty wody",
+        _ => typ.Nazwa()
+    };
+    private List<ZgloszenieWidok> WidoczneNaMapie => widoczne.Where(w =>
+        w.PunktPomocy ? warstwaPomocy :
+        w.Kategoria.Nazwa.Contains("drog", StringComparison.OrdinalIgnoreCase) ? warstwaDrogowa : warstwaPozostala).ToList();
     private List<Kategoria> kategorie = new();
 
     private readonly HashSet<PoziomPriorytetu> poziomy = new();

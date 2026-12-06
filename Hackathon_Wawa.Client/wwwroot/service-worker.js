@@ -28,11 +28,11 @@ self.addEventListener('push', event => {
     } catch (e) {
         dane = { tresc: event.data ? event.data.text() : '' };
     }
-    event.waitUntil(self.registration.showNotification(dane.tytul || 'Tarcza – ostrzeżenie', {
+    event.waitUntil(self.registration.showNotification(dane.tytul || 'Alerto – ostrzeżenie', {
         body: dane.tresc || '',
         tag: dane.tag || 'tarcza',
         data: { url: dane.url || './' },
-        icon: 'icon-192.png',
-        badge: 'icon-192.png'
+        icon: 'alerto-icon-192.png',
+        badge: 'alerto-icon-192.png'
     }));
 });

@@ -9,7 +9,7 @@
 @inject IJSRuntime JS
 @implements IDisposable
 
-<PageTitle>Zgłoś zagrożenie – Tarcza</PageTitle>
+<PageTitle>Zgłoś zagrożenie – Alerto</PageTitle>
 
 <header class="dashboard-intro workspace-page-intro">
     <div class="dashboard-intro-copy">
@@ -24,12 +24,30 @@
 {
     <Ladowanie />
 }
-else if (!Sesja.MozeZglaszac)
+else if (Sesja.Aktualny is { } uzytkownik && (uzytkownik.Status == StatusKonta.Zablokowane || Dane is not ApiDaneService && !Sesja.MozeZglaszac))
 {
     <BramkaWeryfikacji Powrot="zglos" />
 }
 else
 {
+    @if (TrybGoscia)
+    {
+        <p class="dashboard-notice" role="status">
+            @if (LimitWyczerpany)
+            {
+                <span>Limit 3 zgłoszeń w tej przeglądarce został wykorzystany. <a href="logowanie">Zaloguj się, aby wysłać kolejne.</a></span>
+            }
+            else
+            {
+                <span>Bez logowania możesz wysłać do 3 zgłoszeń w tej przeglądarce.</span>
+                @if (limitGoscia is { } limit)
+                {
+                    <strong> Pozostało @limit.Pozostalo z @limit.Limit.</strong>
+                }
+
+            }
+        </p>
+    }
     @if (ostatnia is { } op && op.Status != StatusOperacji.Przyjeta)
     {
         <div class="komunikat-offline mb-4" role="status">
@@ -113,7 +131,7 @@ else
                             <i class="bi bi-telephone-fill"></i>
                             <div>
                                 <strong>Najpierw zadzwoń pod 112.</strong>
-                                Tarcza nie powiadamia służb. Twoje zgłoszenie dostanie najwyższy priorytet wysyłki i ostrzeże innych.
+                                Alerto nie powiadamia służb. Twoje zgłoszenie dostanie najwyższy priorytet wysyłki i ostrzeże innych.
                             </div>
                             <a href="tel:112" class="btn-t btn-t-alarm btn-t-maly">Zadzwoń 112</a>
                         </div>
@@ -140,7 +158,7 @@ else
                     </div>
 
                     <div class="mt-4">
-                        <p class="form-label mb-2">Zdjęcia lub film <span class="cichy">(opcjonalnie, do @MediaLokalne.MaksPlikow)</span></p>
+                        <p class="form-label mb-2">@(Dane is ApiDaneService ? "Zdjęcia" : "Zdjęcia lub film") <span class="cichy">(opcjonalnie, do @MediaLokalne.MaksPlikow)</span></p>
                         <div class="pliki">
                             @foreach (var p in pliki)
                             {
@@ -166,7 +184,7 @@ else
                                     }
                                     <span>Dodaj</span>
                                 </label>
-                                <input id="plik-wybor" type="file" accept="image/*,video/*" class="d-none" @ref="plikInput" @onchange="DodajPlik" />
+                                <input id="plik-wybor" type="file" accept="@(Dane is ApiDaneService ? "image/*" : "image/*,video/*")" class="d-none" @ref="plikInput" @onchange="DodajPlik" />
                             }
                         </div>
                         @if (bladPliku is not null)
@@ -174,7 +192,7 @@ else
                             <p class="validation-message mt-2">@bladPliku</p>
                         }
                         <p class="cichy mt-2 mb-0 male">
-                            <i class="bi bi-shield-check"></i> Usuwamy z plików ukryte dane (np. współrzędne z aparatu). Film do 30 s.
+                            <i class="bi bi-shield-check"></i> Usuwamy ze zdjęć ukryte dane, w tym współrzędne z aparatu.
                             Tekst wysyłamy od razu, a zdjęcia osobno – nie blokują zgłoszenia przy słabym zasięgu.
                             Zdjęcia innych zobaczą po akceptacji moderatora.
                         </p>
@@ -228,8 +246,7 @@ else
                         <div class="podobne mt-4">
                             <h3><i class="bi bi-intersect"></i> Ktoś już to zgłosił w pobliżu</h3>
                             <p class="cichy">
-                                Możesz potwierdzić istniejące zdarzenie. Jeśli wyślesz nowe zgłoszenie, serwer dołączy je
-                                do tego zdarzenia jako kolejną obserwację – Twój oryginał zostaje zapisany.
+                                Sprawdź podobne zdarzenia przed wysłaniem nowego zgłoszenia.
                             </p>
                             @foreach (var w in podobne.Take(3))
                             {
@@ -251,7 +268,7 @@ else
                                     {
                                         <span class="cichy">Ocenione</span>
                                     }
-                                    else
+                                    else if (Sesja.Aktualny?.TozsamoscPotwierdzona == true)
                                     {
                                         <button type="button" class="btn-t btn-t-maly" disabled="@wysylanie" @onclick="() => Potwierdz(w)">
                                             <i class="bi bi-hand-thumbs-up"></i> Nadal jest
@@ -267,7 +284,7 @@ else
 
         <div class="pasek-akcji">
             <a href="" class="btn-t-jasny">Anuluj</a>
-            <button type="submit" class="btn-t btn-t-alarm" disabled="@(wysylanie || przygotowuje)" @onclick="() => probowanoWyslac = true">
+            <button type="submit" class="btn-t btn-t-alarm" disabled="@(wysylanie || przygotowuje || LimitWyczerpany)" @onclick="() => probowanoWyslac = true">
                 @if (wysylanie)
                 {
                     <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
@@ -306,6 +323,17 @@ else
     private bool probowanoWyslac;
     private int probaBezMiejsca;
 
+    private ApiDaneService.LimitGoscia? limitGoscia;
+    private bool TrybGoscia => Sesja.Aktualny is null && Dane is ApiDaneService;
+    private bool LimitWyczerpany => TrybGoscia && limitGoscia?.Pozostalo == 0;
+
+    private async Task OdswiezLimitGosciaAsync()
+    {
+        if (!TrybGoscia || !Kolejka.Online || Dane is not ApiDaneService api) return;
+        try { limitGoscia = await api.PobierzLimitGosciaAsync(); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { }
+    }
+
     private bool BrakMiejsca => probowanoWyslac && model.Lat == 0;
 
     // Czegoś brakuje (kategoria albo miejsce): przewijamy do pierwszego komunikatu, żeby było go widać
@@ -336,6 +364,7 @@ else
         await Sesja.InicjalizujAsync();
         kategorie = await Ocenianie.KategorieAsync();
         wszystkie = await Ocenianie.PobierzWszystkieAsync();
+        await OdswiezLimitGosciaAsync();
     }
 
     private void WybierzKategorie(int id)
@@ -413,16 +442,30 @@ else
             await PokazBrakiAsync();   // bez miejsca nie wysyłamy – przewijamy do mapy
             return;
         }
-        if (Sesja.Aktualny is null || Wybrana is not { } kategoria) return;
+        if (wysylanie || LimitWyczerpany || Wybrana is not { } kategoria) return;
 
         wysylanie = true;
-        model.AutorId = Sesja.Aktualny.Id;
+        model.AutorId = Sesja.Aktualny?.Id ?? 0;
         model.DataObserwacji = DateTime.UtcNow;   // czas obserwacji z telefonu; serwer zapisze też swój czas odebrania
-        model.Opis = model.Opis.Trim();
+        model.Opis = model.Opis?.Trim() ?? "";
         model.Adres = string.IsNullOrWhiteSpace(model.Adres) ? null : model.Adres.Trim();
 
-        var op = await Kolejka.ZapiszZgloszenieAsync(model, pliki.ToList(), kategoria.Nazwa + (model.Adres is null ? "" : $", {model.Adres}"));
-        wysylanie = false;
+        Operacja op;
+        try
+        {
+            op = await Kolejka.ZapiszZgloszenieAsync(model, pliki.ToList(), kategoria.Nazwa + (model.Adres is null ? "" : $", {model.Adres}"));
+            if (op.Status == StatusOperacji.Odrzucona)
+                await OdswiezLimitGosciaAsync();
+        }
+        catch (JSException)
+        {
+            Komunikaty.Pokaz("Nie udało się zapisać zgłoszenia w pamięci przeglądarki.", "blad");
+            return;
+        }
+        finally
+        {
+            wysylanie = false;
+        }
 
         if (op.Status == StatusOperacji.Przyjeta && op.IdSerwera is { } id)
         {
