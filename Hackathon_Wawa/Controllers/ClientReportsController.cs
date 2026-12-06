@@ -67,11 +67,7 @@ public class ClientReportsController(ReportDbContext db, SqliteReportService rep
         if (report is null)
             return NotFound();
 
-<<<<<<< HEAD
         var authorId = await GetReportAuthorIdAsync();
-=======
-        var authorId = await GetViewerIdAsync();
->>>>>>> a28e3959b574d79f1ddb1cb656207e9b83ad6137
         var moderator = IsModerator();
         var privateAccess = moderator || authorId != 0 && report.AuthorId == authorId;
         var images = await db.StoredReportImages.AsNoTracking().Where(image => image.ReportId == id &&
@@ -512,10 +508,7 @@ public class ClientReportsController(ReportDbContext db, SqliteReportService rep
         IdLokalne = report.PublicId,
         AutorId = Math.Max(0, report.AuthorId ?? 0),
         KategoriaId = report.CategoryId,
-<<<<<<< HEAD
-=======
         PromienM = 50,
->>>>>>> a28e3959b574d79f1ddb1cb656207e9b83ad6137
         Status = report.StatusAt(DateTime.UtcNow),
         Decyzja = report.ModerationStatus,
         Skala = report.AssessmentScale ?? "NieWiem",

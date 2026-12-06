@@ -15,7 +15,6 @@ public class SqliteReportService(ReportDbContext db) : IReportService
         new() { Id = 3, Name = "Utrudnienia drogowe", IconKey = "roadblock", DefaultTtlMinutes = 120, HazardKind = "Statyczne", DefaultRadiusM = 80 },
         new() { Id = 4, Name = "Zagrożenie pogodowe", IconKey = "storm", DefaultTtlMinutes = 180, HazardKind = "Brak", DefaultRadiusM = 1000 },
         new() { Id = 5, Name = "Wyciek chemiczny / gaz", IconKey = "chemical", DefaultTtlMinutes = 180, HazardKind = "Chemiczne", DefaultRadiusM = 300 },
-<<<<<<< HEAD
         new() { Id = 6, Name = "Zalany wiadukt / podtopienie", IconKey = "flood", DefaultTtlMinutes = 240, HazardKind = "Zalanie", DefaultRadiusM = 120 },
         new() { Id = 7, Name = "Awaria prądu", IconKey = "lightning-charge", DefaultTtlMinutes = 180, HazardKind = "Brak", DefaultRadiusM = 200 },
         new() { Id = 8, Name = "Awaria wodociągu / brak wody", IconKey = "droplet", DefaultTtlMinutes = 180, HazardKind = "Brak", DefaultRadiusM = 150 },
@@ -27,9 +26,6 @@ public class SqliteReportService(ReportDbContext db) : IReportService
         new() { Id = 14, Name = "Awaria komunikacji miejskiej", IconKey = "bus-front", DefaultTtlMinutes = 120, HazardKind = "Brak", DefaultRadiusM = 120 },
         new() { Id = 15, Name = "Strzelanina", IconKey = "exclamation-octagon-fill", DefaultTtlMinutes = 60, HazardKind = "Statyczne", DefaultRadiusM = 150 },
         new() { Id = 16, Name = "Podejrzane zachowanie", IconKey = "person-exclamation", DefaultTtlMinutes = 45, HazardKind = "Brak", DefaultRadiusM = 50 }
-=======
-        new() { Id = 6, Name = "Zalany wiadukt / podtopienie", IconKey = "flood", DefaultTtlMinutes = 240, HazardKind = "Zalanie", DefaultRadiusM = 120 }
->>>>>>> a28e3959b574d79f1ddb1cb656207e9b83ad6137
     ];
 
     public Task<List<CategoryDto>> GetCategoriesAsync() => Task.FromResult(Categories.ToList());
