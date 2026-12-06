@@ -1,11 +1,8 @@
 using System.Text;
 using System.Threading.RateLimiting;
-<<<<<<< HEAD
 using Hackathon_Wawa.Api.Corridor;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.StaticFiles;
-=======
->>>>>>> 21ba162 (dodanie funkcjii)
 using Hackathon_Wawa.Api.Data;
 using Hackathon_Wawa.Api.Interfaces;
 using Hackathon_Wawa.Api.Services;

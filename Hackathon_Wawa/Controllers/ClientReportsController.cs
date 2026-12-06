@@ -28,11 +28,7 @@ public class ClientReportsController(ReportDbContext db, SqliteReportService rep
                 2 => "bi-fire",
                 3 => "bi-cone-striped",
                 4 => "bi-cloud-lightning",
-<<<<<<< HEAD
                 5 => "bi-exclamation-diamond",
-=======
-                5 => "bi-radioactive",
->>>>>>> 21ba162 (dodanie funkcjii)
                 6 => "bi-water",
                 _ => "bi-exclamation-triangle"
             },

@@ -10,21 +10,12 @@ public class SqliteReportService(ReportDbContext db) : IReportService
     public const int UnverifiedReportLimit = 3;
     private static readonly List<CategoryDto> Categories =
     [
-<<<<<<< HEAD
-        new() { Id = 1, Name = "Wypadek", IconKey = "car-crash", DefaultTtlMinutes = 60 },
-        new() { Id = 2, Name = "Pożar", IconKey = "fire", DefaultTtlMinutes = 90 },
-        new() { Id = 3, Name = "Utrudnienia drogowe", IconKey = "roadblock", DefaultTtlMinutes = 120 },
-        new() { Id = 4, Name = "Zagrożenie pogodowe", IconKey = "storm", DefaultTtlMinutes = 180 },
-        new() { Id = 5, Name = "Wyciek chemiczny", IconKey = "exclamation-diamond", DefaultTtlMinutes = 120 },
-        new() { Id = 6, Name = "Zalany wiadukt", IconKey = "water", DefaultTtlMinutes = 120 }
-=======
         new() { Id = 1, Name = "Wypadek", IconKey = "car-crash", DefaultTtlMinutes = 60, HazardKind = "Statyczne", DefaultRadiusM = 60 },
         new() { Id = 2, Name = "Pożar", IconKey = "fire", DefaultTtlMinutes = 90, HazardKind = "Pozar", DefaultRadiusM = 150 },
         new() { Id = 3, Name = "Utrudnienia drogowe", IconKey = "roadblock", DefaultTtlMinutes = 120, HazardKind = "Statyczne", DefaultRadiusM = 80 },
         new() { Id = 4, Name = "Zagrożenie pogodowe", IconKey = "storm", DefaultTtlMinutes = 180, HazardKind = "Brak", DefaultRadiusM = 1000 },
         new() { Id = 5, Name = "Wyciek chemiczny / gaz", IconKey = "chemical", DefaultTtlMinutes = 180, HazardKind = "Chemiczne", DefaultRadiusM = 300 },
         new() { Id = 6, Name = "Zalany wiadukt / podtopienie", IconKey = "flood", DefaultTtlMinutes = 240, HazardKind = "Zalanie", DefaultRadiusM = 120 }
->>>>>>> 21ba162 (dodanie funkcjii)
     ];
 
     public Task<List<CategoryDto>> GetCategoriesAsync() => Task.FromResult(Categories.ToList());
