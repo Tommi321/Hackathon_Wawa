@@ -1,0 +1,244 @@
+@* Mapa "Bezpiecznego korytarza" (MapLibre GL, wwwroot/js/korytarz.js):
+   strefy rażenia, źródła zagrożeń, punkty bezpieczne, trasa ewakuacji, start i Twoja pozycja.
+   Do JavaScriptu wysyłamy tylko warstwy, które się zmieniły (punktów jest kilkaset). *@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<div class="map-viewport korytarz-mapa-opakowanie">
+    <div id="@id" class="korytarz-mapa" style="height: @Wysokosc" role="region" aria-label="Mapa stref zagrożeń i trasy ewakuacji"></div>
+    @if (niedostepna)
+    {
+        <div class="map-unavailable" role="status">
+            <i class="bi bi-map" aria-hidden="true"></i>
+            <p>Nie udało się uruchomić mapy (brak WebGL). Trasa i wskazówki są dostępne na liście obok.</p>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public IReadOnlyList<StrefaRazenia> Strefy { get; set; } = [];
+    [Parameter] public IReadOnlyList<PunktBezpieczny> Punkty { get; set; } = [];
+    [Parameter] public IReadOnlyCollection<TypPunktu> TypyWidoczne { get; set; } = [];
+    [Parameter] public TrasaEwakuacji? Trasa { get; set; }
+    [Parameter] public PunktGeo? Start { get; set; }
+    [Parameter] public Pozycja? Pozycja { get; set; }
+    [Parameter] public bool Online { get; set; }
+    [Parameter] public bool TrybWyboruStartu { get; set; }
+    [Parameter] public string Wysokosc { get; set; } = "560px";
+    [Parameter] public EventCallback<PunktGeo> OnKliknieto { get; set; }
+    [Parameter] public EventCallback<string> OnWybranoPunkt { get; set; }
+    [Parameter] public EventCallback<string> OnPodklad { get; set; }
+
+    private readonly string id = "korytarz-" + Guid.NewGuid().ToString("N");
+    private DotNetObjectReference<MapaKorytarza>? odnosnik;
+    private bool gotowa;
+    private bool niedostepna;
+
+    private string? wyslaneStrefy;
+    private IReadOnlyList<PunktBezpieczny>? wyslanePunkty;
+    private string? wyslaneTypy;
+    private TrasaEwakuacji? wyslanaTrasa;
+    private PunktGeo? wyslanyStart;
+    private Pozycja? wyslanaPozycja;
+    private bool? wyslanyTryb;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (firstRender)
+            {
+                odnosnik = DotNetObjectReference.Create(this);
+                var motyw = await JS.InvokeAsync<string>("tarcza.pobierzMotyw");
+                var wynik = await JS.InvokeAsync<WynikUtworzenia>("korytarz.utworz", id, odnosnik,
+                    new { motyw, online = Online, centrum = Start is { } s ? new { lat = s.Lat, lng = s.Lng } : null });
+                gotowa = wynik.Ok;
+                niedostepna = !wynik.Ok;
+                await OnPodklad.InvokeAsync(wynik.Podklad);
+                if (niedostepna) StateHasChanged();
+            }
+            if (!gotowa) return;
+            await WyslijZmianyAsync();
+        }
+        catch (JSException)
+        {
+            niedostepna = true;
+            StateHasChanged();
+        }
+    }
+
+    private async Task WyslijZmianyAsync()
+    {
+        var dane = new Dictionary<string, object>();
+
+        var podpisStref = string.Join(';', Strefy.Select(s => $"{s.Id}:{s.Potwierdzona}:{s.ZasiegM:0}:{s.Obrys[0].Lat:0.#####}:{s.Obrys[0].Lng:0.#####}"));
+        if (podpisStref != wyslaneStrefy)
+        {
+            wyslaneStrefy = podpisStref;
+            dane["strefy"] = StrefyGeoJson();
+            dane["zrodla"] = ZrodlaGeoJson();
+        }
+
+        if (!ReferenceEquals(Punkty, wyslanePunkty))
+        {
+            wyslanePunkty = Punkty;
+            dane["punkty"] = PunktyGeoJson();
+        }
+
+        bool nowaTrasa = !ReferenceEquals(Trasa, wyslanaTrasa);
+        if (nowaTrasa)
+        {
+            wyslanaTrasa = Trasa;
+            dane["trasa"] = TrasaGeoJson();
+            dane["cel"] = Trasa is { } t ? Kolekcja([Punkt(t.Cel.Lat, t.Cel.Lng, new { nazwa = t.Cel.Nazwa })]) : Kolekcja([]);
+        }
+
+        if (Start != wyslanyStart)
+        {
+            wyslanyStart = Start;
+            dane["start"] = Start is { } s ? Kolekcja([Punkt(s.Lat, s.Lng, new { })]) : Kolekcja([]);
+        }
+
+        if (Pozycja != wyslanaPozycja)
+        {
+            wyslanaPozycja = Pozycja;
+            dane["pozycja"] = Pozycja is { } p ? Kolekcja([Punkt(p.Lat, p.Lng, new { })]) : Kolekcja([]);
+        }
+
+        if (dane.Count > 0) await WywolajAsync("korytarz.ustawDane", id, dane);
+
+        var typy = string.Join(',', TypyWidoczne.OrderBy(t => t));
+        if (typy != wyslaneTypy)
+        {
+            wyslaneTypy = typy;
+            await WywolajAsync("korytarz.ustawTypy", id, TypyWidoczne.Select(t => t.ToString()).ToArray());
+        }
+
+        if (TrybWyboruStartu != wyslanyTryb)
+        {
+            wyslanyTryb = TrybWyboruStartu;
+            await WywolajAsync("korytarz.ustawTrybWyboru", id, TrybWyboruStartu);
+        }
+
+        if (nowaTrasa && Trasa is not null) await WywolajAsync("korytarz.pokazTrase", id);
+    }
+
+    // Błąd mapy (np. utrata kontekstu WebGL) nie może wyłączyć strony – trasa jest też na liście
+    private async Task WywolajAsync(string funkcja, params object?[] argumenty)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync(funkcja, argumenty);
+        }
+        catch (JSException ex)
+        {
+            Console.Error.WriteLine($"Mapa korytarza ({funkcja}): {ex.Message}");
+        }
+    }
+
+    // ---------- Wywoływane przez stronę ----------
+
+    public async Task<string> PrzeladujPodkladAsync()
+    {
+        if (!gotowa) return "brak";
+        try
+        {
+            var podklad = await JS.InvokeAsync<string>("korytarz.przeladujPodklad", id, Online);
+            await OnPodklad.InvokeAsync(podklad);
+            return podklad;
+        }
+        catch (JSException)
+        {
+            return "brak";
+        }
+    }
+
+    public Task PokazTraseAsync() => gotowa ? WywolajAsync("korytarz.pokazTrase", id) : Task.CompletedTask;
+
+    public Task WysrodkujAsync(PunktGeo p, double zoom = 15) =>
+        gotowa ? WywolajAsync("korytarz.wysrodkuj", id, p.Lat, p.Lng, zoom) : Task.CompletedTask;
+
+    // ---------- Wywoływane przez JavaScript ----------
+
+    [JSInvokable]
+    public Task KliknietoMape(double lat, double lng) => OnKliknieto.InvokeAsync(new PunktGeo(lat, lng));
+
+    [JSInvokable]
+    public Task WybranoPunkt(string idPunktu) => OnWybranoPunkt.InvokeAsync(idPunktu);
+
+    // ---------- GeoJSON ----------
+
+    private static object Kolekcja(IEnumerable<object> cechy) => new { type = "FeatureCollection", features = cechy };
+
+    private static object Punkt(double lat, double lng, object wlasciwosci) => new
+    {
+        type = "Feature",
+        properties = wlasciwosci,
+        geometry = new { type = "Point", coordinates = new[] { lng, lat } }
+    };
+
+    private object StrefyGeoJson() => Kolekcja(Strefy.Select(s => (object)new
+    {
+        type = "Feature",
+        properties = new
+        {
+            id = s.Id,
+            nazwa = s.Nazwa,
+            rodzaj = s.Rodzaj.ToString(),
+            potwierdzona = s.Potwierdzona,
+            opis = s.Opis,
+            zasieg = s.ZasiegM.Metry()
+        },
+        geometry = new { type = "Polygon", coordinates = new[] { s.Obrys.Append(s.Obrys[0]).Select(p => new[] { p.Lng, p.Lat }).ToArray() } }
+    }));
+
+    private object ZrodlaGeoJson() => Kolekcja(Strefy.Select(s => Punkt(s.Zrodlo.Lat, s.Zrodlo.Lng, new
+    {
+        id = s.Id,
+        nazwa = s.Nazwa,
+        rodzaj = s.Rodzaj.ToString(),
+        potwierdzona = s.Potwierdzona,
+        opis = s.Opis,
+        zasieg = s.ZasiegM.Metry()
+    })));
+
+    private object PunktyGeoJson() => Kolekcja(Punkty.Select(p => Punkt(p.Lat, p.Lng, new
+    {
+        id = p.Id,
+        typ = p.Typ.ToString(),
+        nazwa = p.Nazwa,
+        adres = p.Adres,
+        godziny = p.Godziny
+    })));
+
+    private object TrasaGeoJson() => Trasa is not { } t
+        ? Kolekcja([])
+        : Kolekcja([new
+        {
+            type = "Feature",
+            properties = new { zrodlo = t.Zrodlo.ToString() },
+            geometry = new { type = "LineString", coordinates = t.Punkty.Select(p => new[] { p.Lng, p.Lat }).ToArray() }
+        }]);
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("korytarz.usun", id);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException)
+        {
+        }
+        odnosnik?.Dispose();
+    }
+
+    private sealed class WynikUtworzenia
+    {
+        public bool Ok { get; set; }
+
+        public string Podklad { get; set; } = "brak";
+    }
+}

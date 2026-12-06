@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using Tarcza;
 using Tarcza.Services;
+using Tarcza.Services.Korytarz;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
@@ -36,5 +37,10 @@ builder.Services.AddScoped<KolejkaOfflineService>();
 builder.Services.AddScoped<Ocenianie>();
 builder.Services.AddScoped<AlertyService>();
 builder.Services.AddScoped<MediaLokalne>();
+
+// "Bezpieczny korytarz": strefy rażenia, punkty offline i trasy ewakuacji (wwwroot/appsettings.json: "Korytarz")
+builder.Services.AddScoped<PogodaService>();
+builder.Services.AddScoped<PunktyOfflineService>();
+builder.Services.AddScoped<KorytarzService>();
 
 await builder.Build().RunAsync();

@@ -1,0 +1,572 @@
+@page "/korytarz"
+@inject KorytarzService Korytarz
+@inject PunktyOfflineService Punkty
+@inject AlertyService Alerty
+@inject KolejkaOfflineService Kolejka
+@inject IJSRuntime JS
+@inject IConfiguration Konfiguracja
+@implements IDisposable
+
+<PageTitle>Bezpieczny korytarz – Tarcza</PageTitle>
+
+<header class="dashboard-intro korytarz-intro">
+    <div class="dashboard-intro-copy">
+        <p class="dashboard-kicker"><i class="bi bi-signpost-split" aria-hidden="true"></i> Nawigacja ewakuacyjna</p>
+        <h1>Bezpieczny korytarz</h1>
+        <p>Trasa do najbliższego punktu zbiórki, szpitala lub schronu z ominięciem stref zagrożeń. Mapa, punkty i kierunek działają także bez internetu.</p>
+    </div>
+    <div class="dashboard-intro-actions">
+        <button type="button" class="dashboard-report" @onclick="Wyznacz" disabled="@Korytarz.Wyznaczam">
+            <i class="bi @(Korytarz.Wyznaczam ? "bi-hourglass-split" : "bi-signpost-split")" aria-hidden="true"></i>
+            @(Korytarz.Trasa is null ? "Wyznacz bezpieczną trasę" : "Przelicz trasę")
+        </button>
+        <button type="button" class="dashboard-locate" @onclick="PrzelaczNaZywo" aria-pressed="@Alerty.GpsWlaczony">
+            <i class="bi @(Alerty.GpsWlaczony ? "bi-crosshair2" : "bi-crosshair")" aria-hidden="true"></i>
+            @(Alerty.GpsWlaczony ? "Prowadzenie na żywo włączone" : "Prowadź na żywo (GPS)")
+        </button>
+    </div>
+</header>
+
+@if (Korytarz.Przeliczono is { } przeliczono)
+{
+    <div class="korytarz-alert" role="alert">
+        <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+        <span><strong>@przeliczono</strong> @if (Korytarz.PrzeliczonoUtc is { } kiedy) { <small>@kiedy.Godzina()</small> }</span>
+        <button type="button" @onclick="Korytarz.ZamknijKomunikat" aria-label="Zamknij komunikat"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+    </div>
+}
+
+<section class="korytarz-stan" aria-label="Stan nawigacji">
+    <div class="dashboard-metric">
+        <span class="dashboard-metric-icon @(Kolejka.Online ? "" : "dashboard-metric-urgent")"><i class="bi @(Kolejka.Online ? "bi-wifi" : "bi-wifi-off")" aria-hidden="true"></i></span>
+        <div>
+            <span>Połączenie</span>
+            <strong class="dashboard-time">@(Kolejka.Online ? "Online" : "Offline")</strong>
+            <small>@(Kolejka.Online && Korytarz.SerwerTras ? "Trasy po drogach (serwer)" : "Kierunek z ominięciem stref")</small>
+        </div>
+    </div>
+
+    <div class="dashboard-metric">
+        <span class="dashboard-metric-icon">
+            @if (Korytarz.Wiatr is { } wiatr)
+            {
+                <i class="bi bi-arrow-up korytarz-strzalka" style="transform: rotate(@(((int)wiatr.KierunekDo).ToString())deg)" aria-hidden="true"></i>
+            }
+            else
+            {
+                <i class="bi bi-wind" aria-hidden="true"></i>
+            }
+        </span>
+        <div>
+            <span>Wiatr (kształt smug)</span>
+            @if (Korytarz.Wiatr is { } w)
+            {
+                <strong class="dashboard-time">@w.PredkoscMs.Predkosc() z @Kierunki.Krotki(w.KierunekZ)</strong>
+                <small>@(w.PorywyMs is { } porywy ? $"porywy {porywy.Predkosc()} · " : "")pomiar @w.PomiarUtc.Godzina()</small>
+            }
+            else
+            {
+                <strong class="dashboard-time">Brak danych</strong>
+                <small>@(Korytarz.OstatniWiatr is { } stary ? $"ostatni pomiar {stary.PomiarUtc.DataIGodzina()} – za stary" : "strefy zachowawcze (okręgi)")</small>
+            }
+        </div>
+    </div>
+
+    <div class="dashboard-metric">
+        <span class="dashboard-metric-icon"><i class="bi @(stanMapy?.Zapisana == true ? "bi-map-fill" : "bi-cloud-download")" aria-hidden="true"></i></span>
+        <div>
+            <span>Mapa offline (Warszawa)</span>
+            @if (pobieramMape)
+            {
+                <strong class="dashboard-time">@(calosc > 0 ? $"{pobrano * 100 / calosc}%" : pobrano.Rozmiar())</strong>
+                <small>@pobrano.Rozmiar()@(calosc > 0 ? $" z {calosc.Rozmiar()}" : "")</small>
+            }
+            else if (stanMapy?.Zapisana == true)
+            {
+                <strong class="dashboard-time">Zapisana</strong>
+                <small>@stanMapy.Rozmiar.Rozmiar() w telefonie</small>
+            }
+            else
+            {
+                <strong class="dashboard-time">Nie pobrano</strong>
+                <small>@(podklad == "osm" ? "teraz: mapa z internetu" : "teraz: bez podkładu")</small>
+            }
+        </div>
+        @if (stanMapy?.Zapisana == true)
+        {
+            <button type="button" class="dashboard-icon-button" @onclick="UsunMape" disabled="@pobieramMape" aria-label="Usuń mapę offline" title="Usuń mapę offline">
+                <i class="bi bi-trash" aria-hidden="true"></i>
+            </button>
+        }
+        else
+        {
+            <button type="button" class="dashboard-icon-button" @onclick="PobierzMape" disabled="@(pobieramMape || !Kolejka.Online)" aria-label="Pobierz mapę offline" title="Pobierz mapę offline">
+                <i class="bi bi-download" aria-hidden="true"></i>
+            </button>
+        }
+    </div>
+
+    <div class="dashboard-metric">
+        <span class="dashboard-metric-icon"><i class="bi bi-pin-map" aria-hidden="true"></i></span>
+        <div>
+            <span>Punkty offline</span>
+            <strong class="dashboard-time">@Punkty.Baza.Punkty.Count</strong>
+            <small>@(Punkty.Baza.Punkty.Count > 0 ? $"OSM, dane z {Punkty.Baza.Pobrano.DataIGodzina()}" : "brak – odśwież z internetu")</small>
+        </div>
+        <button type="button" class="dashboard-icon-button" @onclick="OdswiezPunkty" disabled="@(Punkty.Odswiezam || !Kolejka.Online)"
+                aria-label="Odśwież punkty z OpenStreetMap" title="Odśwież punkty z OpenStreetMap">
+            <i class="bi @(Punkty.Odswiezam ? "bi-hourglass-split" : "bi-arrow-clockwise")" aria-hidden="true"></i>
+        </button>
+    </div>
+</section>
+
+@if (komunikatMapy is not null || Punkty.Blad is not null)
+{
+    <p class="komunikat-gps" role="status"><i class="bi bi-info-circle" aria-hidden="true"></i> @(komunikatMapy ?? Punkty.Blad)</p>
+}
+
+<div class="dashboard-board korytarz-plansza">
+    <section class="dashboard-panel dashboard-map-panel" aria-labelledby="korytarz-mapa-tytul">
+        <div class="dashboard-panel-header">
+            <div>
+                <h2 id="korytarz-mapa-tytul">Strefy i punkty bezpieczne</h2>
+                <p>@(trybWyboru ? "Kliknij na mapie miejsce, z którego wyruszasz." : "Kliknij punkt, aby do niego poprowadzić, albo strefę, aby zobaczyć szczegóły.")</p>
+            </div>
+            <span class="dashboard-map-label"><i class="bi bi-layers" aria-hidden="true"></i> @OpisPodkladu</span>
+        </div>
+        <MapaKorytarza @ref="mapa" Strefy="Korytarz.Strefy" Punkty="Punkty.Baza.Punkty" TypyWidoczne="widoczneTypy"
+                       Trasa="Korytarz.Trasa" Start="Korytarz.Start" Pozycja="Alerty.Pozycja" Online="Kolejka.Online"
+                       TrybWyboruStartu="trybWyboru" Wysokosc="clamp(420px, 62vh, 680px)"
+                       OnKliknieto="KliknietoMape" OnWybranoPunkt="WybranoPunkt" OnPodklad="p => podklad = p" />
+        <div class="korytarz-legenda">
+            <div class="filtry-grupa" role="group" aria-label="Warstwy punktów na mapie">
+                @foreach (var typ in Enum.GetValues<TypPunktu>())
+                {
+                    <button type="button" class="chip @(widoczneTypy.Contains(typ) ? "wlaczony" : "")" aria-pressed="@widoczneTypy.Contains(typ)"
+                            @onclick="() => PrzelaczWidoczny(typ)">
+                        <span class="korytarz-kropka" style="--kolor: @typ.Kolor()" aria-hidden="true"></span> @typ.NazwaMnoga()
+                    </button>
+                }
+            </div>
+            <p>
+                @foreach (var rodzaj in new[] { RodzajZagrozenia.Chemiczne, RodzajZagrozenia.Pozar, RodzajZagrozenia.Zalanie, RodzajZagrozenia.Statyczne })
+                {
+                    <span><i class="korytarz-plama" style="--kolor: @rodzaj.Kolor()" aria-hidden="true"></i> @rodzaj.Nazwa()</span>
+                }
+                <span class="cichy">Linia przerywana – zgłoszenie niepotwierdzone. Trasa przerywana – kierunek przybliżony (offline).</span>
+            </p>
+        </div>
+    </section>
+
+    <aside class="dashboard-panel korytarz-panel" aria-labelledby="korytarz-trasa-tytul">
+        <div class="dashboard-panel-header">
+            <div>
+                <h2 id="korytarz-trasa-tytul">Trasa ewakuacji</h2>
+                <p>@Korytarz.Strefy.Count @(Korytarz.Strefy.Count == 1 ? "strefa" : "stref") do ominięcia</p>
+            </div>
+        </div>
+
+        <div class="korytarz-sekcja">
+            <h3>Skąd</h3>
+            <p class="korytarz-start">
+                @if (Korytarz.Start is { } start)
+                {
+                    <i class="bi @(Korytarz.StartZGps ? "bi-crosshair2" : "bi-geo-alt-fill")" aria-hidden="true"></i>
+                    <span>@(Korytarz.StartZGps ? "Twoja lokalizacja" : "Wskazane miejsce") <small>@Widok.Wspolrzedne(start.Lat, start.Lng)</small></span>
+                }
+                else
+                {
+                    <i class="bi bi-question-circle" aria-hidden="true"></i><span>Nie wybrano – użyj lokalizacji albo wskaż na mapie</span>
+                }
+            </p>
+            <div class="korytarz-przyciski">
+                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="UzyjLokalizacji"><i class="bi bi-crosshair" aria-hidden="true"></i> Moja lokalizacja</button>
+                <button type="button" class="btn btn-sm @(trybWyboru ? "btn-dark" : "btn-outline-secondary")" @onclick="() => trybWyboru = !trybWyboru" aria-pressed="@trybWyboru">
+                    <i class="bi bi-hand-index" aria-hidden="true"></i> @(trybWyboru ? "Kliknij na mapie…" : "Wskaż na mapie")
+                </button>
+            </div>
+            @if (StrefyStartu.FirstOrDefault() is { } strefaStartu)
+            {
+                <div class="korytarz-ostrzezenie" role="alert">
+                    <i class="bi bi-exclamation-octagon-fill" aria-hidden="true"></i>
+                    <span>
+                        <strong>Jesteś w strefie: @strefaStartu.Nazwa.</strong>
+                        @(strefaStartu.ZaleznaOdWiatru
+                            ? "Oddalaj się w poprzek wiatru (nie z wiatrem), osłoń usta i nos. Jeśli służby każą zostać w budynku – zamknij okna i wyłącz wentylację."
+                            : "Opuść ją najkrótszą bezpieczną drogą.")
+                    </span>
+                </div>
+            }
+        </div>
+
+        <div class="korytarz-sekcja">
+            <h3>Dokąd</h3>
+            <div class="filtry-grupa" role="group" aria-label="Typy celu trasy">
+                @foreach (var typ in Enum.GetValues<TypPunktu>())
+                {
+                    <button type="button" class="chip @(Korytarz.TypyCelu.Contains(typ) ? "wlaczony" : "")" aria-pressed="@Korytarz.TypyCelu.Contains(typ)"
+                            @onclick="() => Korytarz.PrzelaczTyp(typ)">
+                        <i class="bi @typ.Ikona()" aria-hidden="true"></i> @typ.Nazwa() <span class="cichy">@LiczbaPunktow(typ)</span>
+                    </button>
+                }
+            </div>
+            @if (Korytarz.WybranyCel is { } wybrany)
+            {
+                <p class="korytarz-wybrany">
+                    <i class="bi @wybrany.Typ.Ikona()" style="color: @wybrany.Typ.Kolor()" aria-hidden="true"></i>
+                    <span>Wybrany cel: <strong>@wybrany.Nazwa</strong></span>
+                    <button type="button" class="btn btn-sm btn-link" @onclick="Korytarz.UsunWybranyCel">najbliższy zamiast tego</button>
+                </p>
+            }
+            <div class="korytarz-profil" role="radiogroup" aria-label="Sposób poruszania się">
+                @foreach (var profil in Enum.GetValues<ProfilTrasy>())
+                {
+                    <button type="button" role="radio" aria-checked="@(Korytarz.Profil == profil)" class="@(Korytarz.Profil == profil ? "wlaczony" : "")"
+                            @onclick="() => Korytarz.Profil = profil">
+                        <i class="bi @(profil == ProfilTrasy.Pieszo ? "bi-person-walking" : "bi-car-front")" aria-hidden="true"></i>
+                        @(profil == ProfilTrasy.Pieszo ? "Pieszo" : "Samochodem")
+                    </button>
+                }
+            </div>
+            <button type="button" class="btn btn-danger w-100 korytarz-wyznacz" @onclick="Wyznacz" disabled="@Korytarz.Wyznaczam">
+                @if (Korytarz.Wyznaczam)
+                {
+                    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> <span>Wyznaczam trasę…</span>
+                }
+                else
+                {
+                    <i class="bi bi-signpost-split" aria-hidden="true"></i> <span>Wyznacz bezpieczną trasę</span>
+                }
+            </button>
+            @if (Korytarz.Blad is { } blad)
+            {
+                <p class="korytarz-blad" role="alert"><i class="bi bi-exclamation-circle" aria-hidden="true"></i> @blad</p>
+            }
+        </div>
+
+        @if (Korytarz.Trasa is { } t)
+        {
+            <div class="korytarz-sekcja korytarz-trasa" aria-live="polite">
+                <div class="korytarz-trasa-cel">
+                    <span class="korytarz-ikona" style="--kolor: @t.Cel.Typ.Kolor()"><i class="bi @t.Cel.Typ.Ikona()" aria-hidden="true"></i></span>
+                    <div>
+                        <strong>@t.Cel.Nazwa</strong>
+                        <small>@Podpis(t.Cel)</small>
+                    </div>
+                </div>
+                <div class="korytarz-liczby">
+                    <div><span>Dystans</span><strong>@t.DystansM.Metry()</strong></div>
+                    <div><span>@(t.Zrodlo == ZrodloTrasy.Online && Korytarz.Profil == ProfilTrasy.Samochodem ? "Jazda" : "Marsz")</span><strong>@t.CzasS.CzasDrogi()</strong></div>
+                    <div>
+                        <span>Cel leży na</span>
+                        <strong><i class="bi bi-arrow-up korytarz-strzalka" style="transform: rotate(@(((int)KierunekDoCelu(t)).ToString())deg)" aria-hidden="true"></i> @Kierunki.Krotki(KierunekDoCelu(t))</strong>
+                    </div>
+                </div>
+                <p class="korytarz-zrodlo @(t.Zrodlo == ZrodloTrasy.Online ? "online" : "offline")">
+                    <i class="bi @(t.Zrodlo == ZrodloTrasy.Online ? "bi-signpost-2" : "bi-compass")" aria-hidden="true"></i>
+                    @(t.Zrodlo == ZrodloTrasy.Online ? $"Trasa po drogach · {t.Silnik}" : "Kierunek przybliżony · w linii prostej z ominięciem stref")
+                    · wyznaczono @t.WyznaczonoUtc.Godzina()
+                </p>
+                @if (Korytarz.Uwaga is { } uwaga)
+                {
+                    <p class="korytarz-uwaga"><i class="bi bi-info-circle" aria-hidden="true"></i> @uwaga</p>
+                }
+                @if (t.PrzecinaStrefy.Count > 0)
+                {
+                    <p class="korytarz-ostrzezenie" role="alert">
+                        <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+                        <span>Trasa przechodzi przez: <strong>@string.Join(", ", t.PrzecinaStrefy)</strong>. Wybierz inny cel albo zachowaj szczególną ostrożność.</span>
+                    </p>
+                }
+                <details class="korytarz-kroki" open="@(t.Kroki.Count <= 8)">
+                    <summary>Wskazówki (@t.Kroki.Count)</summary>
+                    <ol>
+                        @foreach (var krok in t.Kroki)
+                        {
+                            <li>
+                                <span>@krok.Instrukcja</span>
+                                @if (krok.DystansM >= 1 && t.Zrodlo == ZrodloTrasy.Online)
+                                {
+                                    <small>@krok.DystansM.Metry()</small>
+                                }
+                            </li>
+                        }
+                    </ol>
+                </details>
+                <div class="korytarz-przyciski">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="PokazTrase"><i class="bi bi-zoom-in" aria-hidden="true"></i> Pokaż na mapie</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="Korytarz.Zakoncz"><i class="bi bi-x-circle" aria-hidden="true"></i> Zakończ</button>
+                </div>
+            </div>
+        }
+
+        <div class="korytarz-sekcja">
+            <h3>Najbliżej (w linii prostej)</h3>
+            @if (Najblizsze.Count == 0)
+            {
+                <p class="cichy">@(Punkty.Baza.Punkty.Count == 0 ? "Brak punktów w telefonie." : "Brak punktów wybranych typów poza strefami.")</p>
+            }
+            else
+            {
+                <ul class="korytarz-lista">
+                    @foreach (var (punkt, odleglosc) in Najblizsze)
+                    {
+                        <li @key="punkt.Id">
+                            <button type="button" @onclick="() => Korytarz.WyznaczAsync(punkt)" title="Prowadź do: @punkt.Nazwa">
+                                <span class="korytarz-ikona maly" style="--kolor: @punkt.Typ.Kolor()"><i class="bi @punkt.Typ.Ikona()" aria-hidden="true"></i></span>
+                                <span class="korytarz-lista-opis"><strong>@punkt.Nazwa</strong><small>@Podpis(punkt)</small></span>
+                                <span class="korytarz-lista-odl">@odleglosc.Metry()<small>@KierunekDo(punkt)</small></span>
+                            </button>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+
+        <div class="korytarz-sekcja">
+            <h3>Strefy zagrożeń (@Korytarz.Strefy.Count)</h3>
+            @if (Korytarz.Strefy.Count == 0)
+            {
+                <p class="cichy">Brak aktywnych zgłoszeń, które blokują przejście.</p>
+            }
+            else
+            {
+                <ul class="korytarz-strefy">
+                    @foreach (var s in Korytarz.Strefy.OrderByDescending(s => s.ZasiegM))
+                    {
+                        <li @key="s.Id">
+                            <span class="korytarz-ikona maly" style="--kolor: @s.Rodzaj.Kolor()"><i class="bi @s.Ikona" aria-hidden="true"></i></span>
+                            <span>
+                                <strong>@s.Nazwa</strong> <small class="cichy">@(s.Potwierdzona ? "potwierdzone" : "niepotwierdzone")</small>
+                                <small>@s.Opis</small>
+                            </span>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </aside>
+</div>
+
+<p class="korytarz-zastrzezenie">
+    <i class="bi bi-info-circle" aria-hidden="true"></i>
+    <span>
+        Strefy są szacunkowe (uproszczony model z wiatrem), a punkty pochodzą z OpenStreetMap – oficjalnej listy schronów jeszcze nie ma w danych.
+        Zawsze stosuj się do poleceń służb i komunikatów RCB. W zagrożeniu życia dzwoń <a href="tel:112">112</a>.
+    </span>
+</p>
+
+@code {
+    private MapaKorytarza? mapa;
+    private DotNetObjectReference<BezpiecznyKorytarz>? odnosnik;
+    private bool trybWyboru;
+    private string podklad = "brak";
+    private StanMapy? stanMapy;
+    private bool pobieramMape;
+    private long pobrano;
+    private long calosc;
+    private string? komunikatMapy;
+    private bool bylOnline;
+    private readonly HashSet<TypPunktu> widoczneTypy = [.. Enum.GetValues<TypPunktu>()];
+
+    private string AdresMapy => Konfiguracja["Korytarz:MapaOfflineUrl"] is { Length: > 0 } adres ? adres : "mapy/warszawa.pmtiles";
+
+    private string OpisPodkladu => podklad switch
+    {
+        "pmtiles" => "Mapa offline (wektorowa)",
+        "osm" => "Mapa z internetu (OSM)",
+        _ => "Bez podkładu – strefy i punkty"
+    };
+
+    private List<(PunktBezpieczny Punkt, double OdlegloscM)> Najblizsze => Korytarz.Najblizsze(6);
+
+    private IEnumerable<StrefaRazenia> StrefyStartu => Korytarz.Start is { } s
+        ? new MapaStref(s, Korytarz.Strefy).Zawierajace(s)
+        : [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        bylOnline = Kolejka.Online;
+        Korytarz.Zmiana += Odswiez;
+        Punkty.Zmiana += Odswiez;
+        Alerty.Zmiana += Odswiez;
+        Kolejka.Zmiana += ZmianaPolaczenia;
+        await Korytarz.AktywujAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        odnosnik = DotNetObjectReference.Create(this);
+        try
+        {
+            stanMapy = await JS.InvokeAsync<StanMapy>("korytarz.mapaOffline.stan");
+            StateHasChanged();
+        }
+        catch (JSException)
+        {
+            // IndexedDB niedostępne (np. tryb prywatny) – mapa offline nie zadziała, reszta tak
+        }
+    }
+
+    private int LiczbaPunktow(TypPunktu typ) => Punkty.Baza.Punkty.Count(p => p.Typ == typ);
+
+    // Punkt bez nazwy w OSM ma nazwę typu – nie powtarzamy jej w podpisie
+    private static string Podpis(PunktBezpieczny p)
+    {
+        var opis = p.Nazwa == p.Typ.Nazwa() ? "bez nazwy" : p.Typ.Nazwa();
+        return p.Adres is { Length: > 0 } adres ? $"{opis} · {adres}" : opis;
+    }
+
+    private string KierunekDo(PunktBezpieczny p) => Korytarz.Start is { } s
+        ? Kierunki.Krotki(Geo.KierunekStopnie(s.Lat, s.Lng, p.Lat, p.Lng))
+        : "";
+
+    private static double KierunekDoCelu(TrasaEwakuacji t) => Geo.KierunekStopnie(t.Start.Lat, t.Start.Lng, t.Cel.Lat, t.Cel.Lng);
+
+    private async Task Wyznacz()
+    {
+        trybWyboru = false;
+        await Korytarz.WyznaczAsync();
+    }
+
+    private async Task UzyjLokalizacji()
+    {
+        trybWyboru = false;
+        if (await Korytarz.UstawStartZGpsAsync() && mapa is not null && Korytarz.Start is { } s)
+            await mapa.WysrodkujAsync(s);
+    }
+
+    private async Task KliknietoMape(PunktGeo punkt)
+    {
+        // Pierwsze kliknięcie bez wybranego startu też go ustawia – najprostsze na komputerze bez GPS
+        if (!trybWyboru && Korytarz.Start is not null) return;
+        trybWyboru = false;
+        Korytarz.UstawStart(punkt, false);
+        if (Korytarz.Trasa is not null) await Korytarz.WyznaczAsync();
+    }
+
+    private async Task WybranoPunkt(string id)
+    {
+        if (Punkty.Baza.Punkty.FirstOrDefault(p => p.Id == id) is { } punkt)
+            await Korytarz.WyznaczAsync(punkt);
+    }
+
+    private async Task PrzelaczNaZywo()
+    {
+        if (Alerty.GpsWlaczony)
+        {
+            await Alerty.WylaczGpsAsync();
+            return;
+        }
+        if (await Alerty.WlaczGpsAsync()) await Korytarz.UstawStartZGpsAsync();
+    }
+
+    private void PrzelaczWidoczny(TypPunktu typ)
+    {
+        if (!widoczneTypy.Remove(typ)) widoczneTypy.Add(typ);
+    }
+
+    private async Task PokazTrase()
+    {
+        if (mapa is not null) await mapa.PokazTraseAsync();
+    }
+
+    private async Task OdswiezPunkty()
+    {
+        if (await Punkty.OdswiezZOsmAsync()) komunikatMapy = $"Zaktualizowano punkty: {Punkty.Baza.Punkty.Count}.";
+    }
+
+    // ---------- Mapa offline ----------
+
+    private async Task PobierzMape()
+    {
+        pobieramMape = true;
+        komunikatMapy = null;
+        pobrano = calosc = 0;
+        try
+        {
+            var wynik = await JS.InvokeAsync<WynikPobierania>("korytarz.mapaOffline.pobierz", AdresMapy, odnosnik);
+            if (!wynik.Ok)
+            {
+                komunikatMapy = wynik.Blad;
+                return;
+            }
+            stanMapy = await JS.InvokeAsync<StanMapy>("korytarz.mapaOffline.stan");
+            if (mapa is not null) await mapa.PrzeladujPodkladAsync();
+            komunikatMapy = "Mapa zapisana w telefonie – będzie działać bez internetu.";
+        }
+        catch (JSException ex)
+        {
+            komunikatMapy = $"Nie udało się zapisać mapy: {ex.Message}";
+        }
+        finally
+        {
+            pobieramMape = false;
+        }
+    }
+
+    [JSInvokable]
+    public void PostepPobierania(long ilePobrano, long ileCalosc)
+    {
+        pobrano = ilePobrano;
+        calosc = ileCalosc;
+        StateHasChanged();
+    }
+
+    private async Task UsunMape()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("korytarz.mapaOffline.usun");
+            stanMapy = new StanMapy();
+            komunikatMapy = "Usunięto mapę offline z telefonu.";
+            if (mapa is not null) await mapa.PrzeladujPodkladAsync();
+        }
+        catch (JSException ex)
+        {
+            komunikatMapy = $"Nie udało się usunąć mapy: {ex.Message}";
+        }
+    }
+
+    // ---------- Zdarzenia ----------
+
+    private void Odswiez() => InvokeAsync(StateHasChanged);
+
+    // Wróciła sieć, a mapa była bez podkładu – dociągamy kafelki z internetu
+    private void ZmianaPolaczenia() => InvokeAsync(async () =>
+    {
+        if (Kolejka.Online && !bylOnline && podklad == "brak" && mapa is not null)
+            await mapa.PrzeladujPodkladAsync();
+        bylOnline = Kolejka.Online;
+        StateHasChanged();
+    });
+
+    public void Dispose()
+    {
+        Korytarz.Zmiana -= Odswiez;
+        Punkty.Zmiana -= Odswiez;
+        Alerty.Zmiana -= Odswiez;
+        Kolejka.Zmiana -= ZmianaPolaczenia;
+        Korytarz.Dezaktywuj();
+        odnosnik?.Dispose();
+    }
+
+    private sealed class StanMapy
+    {
+        public bool Zapisana { get; set; }
+
+        public long Rozmiar { get; set; }
+
+        public string? Zapisano { get; set; }
+    }
+
+    private sealed class WynikPobierania
+    {
+        public bool Ok { get; set; }
+
+        public string? Blad { get; set; }
+
+        public long Rozmiar { get; set; }
+    }
+}

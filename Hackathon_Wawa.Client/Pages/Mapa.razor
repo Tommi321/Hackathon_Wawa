@@ -16,6 +16,7 @@
     </div>
     <div class="dashboard-intro-actions">
         <a href="zglos" class="dashboard-report"><i class="bi bi-plus-lg" aria-hidden="true"></i> Zgłoś zagrożenie</a>
+        <a href="korytarz" class="dashboard-locate"><i class="bi bi-signpost-split" aria-hidden="true"></i> Bezpieczna trasa</a>
         <button type="button" class="dashboard-locate" @onclick="PrzelaczGps" aria-pressed="@Alerty.GpsWlaczony">
             <i class="bi @(Alerty.GpsWlaczony ? "bi-crosshair2" : "bi-crosshair")" aria-hidden="true"></i>
             @(Alerty.GpsWlaczony ? "Wyłącz alerty w pobliżu" : "Alerty w pobliżu")
@@ -185,6 +186,9 @@ else
 <section class="dashboard-shortcuts" aria-labelledby="workspace-tools">
     <h2 id="workspace-tools">Narzędzia Tarczy</h2>
     <div class="dashboard-shortcut-grid">
+        <a href="korytarz" class="workspace-shortcut">
+            <i class="bi bi-signpost-split" aria-hidden="true"></i><span><strong>Bezpieczny korytarz</strong><small>Trasa do schronu lub punktu zbiórki z ominięciem stref</small></span><i class="bi bi-arrow-up-right" aria-hidden="true"></i>
+        </a>
         <a href="moje" class="workspace-shortcut">
             <i class="bi bi-inboxes" aria-hidden="true"></i><span><strong>Moje zgłoszenia</strong><small>Sprawdź historię i kolejkę wysyłki</small></span><i class="bi bi-arrow-up-right" aria-hidden="true"></i>
         </a>

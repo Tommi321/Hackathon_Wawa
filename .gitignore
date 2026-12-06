@@ -493,3 +493,7 @@ $RECYCLE.BIN/
 Hackathon_Wawa/wwwroot/uploads/*
 appsettings.Local.json
 .env.*
+
+# Mapa offline PMTiles (dziesiątki MB) – generuje tools/przygotuj-mape-offline.ps1
+Hackathon_Wawa.Client/wwwroot/mapy/*.pmtiles
+tools/bin/

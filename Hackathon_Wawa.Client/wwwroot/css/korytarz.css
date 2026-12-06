@@ -1,0 +1,134 @@
+/* "Bezpieczny korytarz" – strona /korytarz i dymki mapy MapLibre (tworzone poza Blazorem, więc styl globalny) */
+
+.korytarz-intro { background: linear-gradient(113deg, #10251d 0%, #134434 58%, #1b6b4f 100%); }
+
+.korytarz-alert {
+    display: flex; align-items: center; gap: .7rem; margin-bottom: var(--workspace-gap); padding: .75rem 1rem;
+    border-radius: 12px; border: 1px solid color-mix(in srgb, var(--t-uwaga) 45%, transparent);
+    background: color-mix(in srgb, var(--t-uwaga) 16%, var(--t-powierzchnia)); color: var(--t-tusz);
+    animation: korytarz-wjazd .25s ease-out;
+}
+.korytarz-alert > i { font-size: 1.25rem; color: var(--t-uwaga); }
+.korytarz-alert small { color: var(--t-tusz-cichy); margin-left: .35rem; }
+.korytarz-alert button { margin-left: auto; border: 0; background: transparent; color: var(--t-tusz-cichy); padding: .25rem .4rem; border-radius: 6px; }
+.korytarz-alert button:hover { color: var(--t-tusz); background: var(--t-powierzchnia-2); }
+@keyframes korytarz-wjazd { from { transform: translateY(-6px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .korytarz-alert { animation: none; } }
+
+.korytarz-stan { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; margin-bottom: var(--workspace-gap); }
+.korytarz-stan .dashboard-metric small { font-size: .74rem; color: var(--t-tusz-cichy); line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.korytarz-stan .dashboard-metric > div { flex: 1; }
+.korytarz-strzalka { display: inline-block; transition: transform .3s ease; }
+
+.korytarz-plansza { grid-template-columns: minmax(0, 1.7fr) minmax(310px, 1fr); }
+.korytarz-mapa { width: 100%; background: var(--t-powierzchnia-2); }
+.korytarz-mapa-opakowanie .maplibregl-canvas:focus-visible { outline: 3px solid var(--t-fokus); outline-offset: -3px; }
+
+.korytarz-legenda { padding: .7rem 1rem .8rem; border-top: 1px solid var(--t-linia); font-size: .8rem; }
+.korytarz-legenda .filtry-grupa { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .55rem; }
+.korytarz-legenda p { display: flex; flex-wrap: wrap; gap: .3rem .9rem; margin: 0; color: var(--t-tusz); }
+.korytarz-legenda p span { display: inline-flex; align-items: center; gap: .35rem; }
+.korytarz-legenda .cichy { width: 100%; color: var(--t-tusz-cichy); }
+.korytarz-kropka { width: 10px; height: 10px; border-radius: 50%; background: var(--kolor); box-shadow: 0 0 0 2px var(--t-powierzchnia); }
+.korytarz-plama { width: 14px; height: 10px; border-radius: 3px; background: color-mix(in srgb, var(--kolor) 35%, transparent); border: 2px solid var(--kolor); }
+
+.korytarz-panel { display: flex; flex-direction: column; }
+.korytarz-sekcja { padding: .85rem 1rem; border-bottom: 1px solid var(--t-linia); }
+.korytarz-sekcja:last-child { border-bottom: 0; }
+.korytarz-sekcja h3 { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--t-tusz-cichy); margin: 0 0 .55rem; font-weight: 750; }
+.korytarz-sekcja .filtry-grupa { display: flex; flex-wrap: wrap; gap: .35rem; }
+.korytarz-sekcja .chip .cichy { font-size: .72rem; color: var(--t-tusz-cichy); }
+
+.korytarz-start { display: flex; align-items: flex-start; gap: .5rem; margin: 0 0 .55rem; }
+.korytarz-start i { color: var(--t-akcent); margin-top: .1rem; }
+.korytarz-start small { display: block; color: var(--t-tusz-cichy); font-variant-numeric: tabular-nums; }
+.korytarz-przyciski { display: flex; flex-wrap: wrap; gap: .4rem; }
+
+.korytarz-wybrany { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .6rem 0 0; font-size: .86rem; }
+.korytarz-wybrany .btn-link { padding: 0 .25rem; font-size: .8rem; }
+
+.korytarz-profil { display: grid; grid-template-columns: 1fr 1fr; margin: .7rem 0; border: 1px solid var(--t-linia); border-radius: 9px; overflow: hidden; }
+.korytarz-profil button { border: 0; background: var(--t-powierzchnia); color: var(--t-tusz); padding: .45rem .5rem; font-size: .85rem; font-weight: 650; }
+.korytarz-profil button + button { border-left: 1px solid var(--t-linia); }
+.korytarz-profil button.wlaczony { background: var(--t-akcja); color: var(--t-akcja-tekst); }
+.korytarz-wyznacz { font-weight: 750; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: .5rem; }
+
+.korytarz-blad { margin: .6rem 0 0; color: var(--t-alarm); font-size: .86rem; }
+
+.korytarz-ostrzezenie {
+    display: flex; gap: .55rem; align-items: flex-start; margin: .65rem 0 0; padding: .6rem .7rem; border-radius: 9px; font-size: .84rem;
+    background: color-mix(in srgb, var(--t-alarm) 11%, var(--t-powierzchnia)); border: 1px solid color-mix(in srgb, var(--t-alarm) 35%, transparent);
+}
+.korytarz-ostrzezenie > i { color: var(--t-alarm); margin-top: .1rem; }
+
+.korytarz-trasa { background: color-mix(in srgb, #0CA678 6%, var(--t-powierzchnia)); }
+.korytarz-trasa-cel { display: flex; align-items: center; gap: .65rem; }
+.korytarz-trasa-cel strong { display: block; font-size: 1.02rem; line-height: 1.25; }
+.korytarz-trasa-cel small { color: var(--t-tusz-cichy); }
+.korytarz-ikona {
+    width: 38px; height: 38px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 10px;
+    color: #fff; background: var(--kolor); font-size: 1.05rem;
+}
+.korytarz-ikona.maly { width: 30px; height: 30px; border-radius: 8px; font-size: .85rem; }
+.korytarz-liczby { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin: .8rem 0 .55rem; }
+.korytarz-liczby div { display: flex; flex-direction: column; padding: .45rem .55rem; border-radius: 9px; background: var(--t-powierzchnia); border: 1px solid var(--t-linia); }
+.korytarz-liczby span { font-size: .72rem; color: var(--t-tusz-cichy); }
+.korytarz-liczby strong { font-size: 1.05rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.korytarz-zrodlo { margin: 0; font-size: .8rem; display: flex; gap: .35rem; align-items: center; flex-wrap: wrap; }
+.korytarz-zrodlo.online { color: #0B7A55; }
+.korytarz-zrodlo.offline { color: var(--t-uwaga); }
+[data-bs-theme=dark] .korytarz-zrodlo.online { color: #63E6BE; }
+.korytarz-uwaga { margin: .45rem 0 0; font-size: .8rem; color: var(--t-tusz-cichy); }
+
+.korytarz-kroki { margin: .7rem 0; font-size: .85rem; }
+.korytarz-kroki summary { cursor: pointer; font-weight: 720; }
+.korytarz-kroki ol { margin: .5rem 0 0; padding-left: 1.3rem; max-height: 260px; overflow-y: auto; }
+.korytarz-kroki li { padding: .2rem 0; }
+.korytarz-kroki li small { display: block; color: var(--t-tusz-cichy); }
+
+.korytarz-lista, .korytarz-strefy { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .3rem; }
+.korytarz-lista button {
+    width: 100%; display: flex; align-items: center; gap: .6rem; text-align: left; padding: .45rem .5rem;
+    border-radius: 9px; border: 1px solid transparent; background: transparent; color: var(--t-tusz);
+}
+.korytarz-lista button:hover, .korytarz-lista button:focus-visible { border-color: var(--t-linia); background: var(--t-powierzchnia-2); }
+.korytarz-lista-opis { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.korytarz-lista-opis strong { font-size: .88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.korytarz-lista-opis small, .korytarz-strefy small { color: var(--t-tusz-cichy); font-size: .75rem; overflow: hidden; text-overflow: ellipsis; }
+.korytarz-lista-odl { display: flex; flex-direction: column; align-items: flex-end; font-weight: 700; font-size: .86rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.korytarz-lista-odl small { font-weight: 500; color: var(--t-tusz-cichy); }
+.korytarz-strefy li { display: flex; gap: .6rem; align-items: flex-start; }
+.korytarz-strefy li > span:last-child { display: flex; flex-direction: column; min-width: 0; font-size: .86rem; }
+
+.korytarz-zastrzezenie { margin: var(--workspace-gap) 0 0; font-size: .8rem; color: var(--t-tusz-cichy); display: flex; gap: .45rem; align-items: flex-start; }
+
+@media (max-width: 1100px) {
+    .korytarz-stan { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .korytarz-plansza { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+    .korytarz-stan { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------- Dymki MapLibre ---------- */
+.maplibregl-popup-content { border-radius: 10px; padding: .7rem .8rem; background: var(--t-powierzchnia); color: var(--t-tusz); box-shadow: var(--t-cien); font-family: var(--bs-body-font-family); }
+.maplibregl-popup-close-button { font-size: 1.1rem; padding: 0 .4rem; color: var(--t-tusz-cichy); }
+.maplibregl-popup-anchor-bottom .maplibregl-popup-tip { border-top-color: var(--t-powierzchnia); }
+.maplibregl-popup-anchor-top .maplibregl-popup-tip { border-bottom-color: var(--t-powierzchnia); }
+.maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--t-powierzchnia); }
+.maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--t-powierzchnia); }
+.k-dymek { display: flex; flex-direction: column; gap: .25rem; font-size: .84rem; padding-right: .7rem; }
+.k-dymek strong { font-size: .95rem; line-height: 1.25; }
+.k-dymek-typ { align-self: flex-start; font-size: .7rem; font-weight: 750; text-transform: uppercase; letter-spacing: .04em; color: #fff; background: var(--kolor); padding: .1rem .45rem; border-radius: 5px; }
+.k-dymek-meta { color: var(--t-tusz-cichy); font-size: .78rem; }
+.k-dymek-opis { font-size: .82rem; }
+.k-dymek-strefa + .k-dymek-strefa { margin-top: .45rem; padding-top: .45rem; border-top: 1px solid var(--t-linia); }
+.k-dymek-przycisk {
+    margin-top: .35rem; display: inline-flex; align-items: center; justify-content: center; gap: .35rem; padding: .4rem .6rem;
+    border: 0; border-radius: 8px; background: #0CA678; color: #fff; font-weight: 700; font-size: .84rem;
+}
+.k-dymek-przycisk:hover { background: #099268; }
+[data-bs-theme=dark] .maplibregl-ctrl-group { background: var(--t-powierzchnia); }
+[data-bs-theme=dark] .maplibregl-ctrl-group button .maplibregl-ctrl-icon { filter: invert(1); }
+[data-bs-theme=dark] .maplibregl-ctrl-attrib { background: rgba(20, 30, 41, .8); color: var(--t-tusz-cichy); }
+[data-bs-theme=dark] .maplibregl-ctrl-attrib a { color: var(--t-tusz-cichy); }

@@ -29,6 +29,10 @@ public class Kategoria
     // Punkt pomocy / ewakuacji – informacja, a nie zagrożenie (niebieski punkt, bez alertów)
     public bool PunktPomocy { get; set; }
 
+    // Jak zagrożenie rozchodzi się w terenie – kształt strefy rażenia w "Bezpiecznym korytarzu".
+    // Nieokreslone = rozpoznajemy po nazwie (StrefyRazenia.RodzajDla).
+    public RodzajZagrozenia Zagrozenie { get; set; }
+
     // Gdzie jeszcze to zgłosić (Tarcza nie powiadamia służb). Formularz pokazuje kartę z przyciskiem "Zadzwoń".
     // np. 991 – pogotowie energetyczne: numer łączy z operatorem sieci z danego terenu (Tauron, PGE, Enea, Energa, Stoen…).
     // Puste = brak karty. Bez numeru, a z samą wskazówką = karta "Dobrze wiedzieć".

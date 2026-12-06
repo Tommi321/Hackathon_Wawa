@@ -232,6 +232,69 @@ public static class Widok
         _ => "bi-moisture"
     };
 
+    // ---------- Bezpieczny korytarz (kolory te same co w wwwroot/js/korytarz.js) ----------
+    public static string Nazwa(this TypPunktu t) => t switch
+    {
+        TypPunktu.PunktZbiorki => "Punkt zbiórki",
+        TypPunktu.Szpital => "Szpital",
+        TypPunktu.Schron => "Schron",
+        TypPunktu.Studnia => "Studnia oligoceńska",
+        _ => "Apteka"
+    };
+
+    public static string NazwaMnoga(this TypPunktu t) => t switch
+    {
+        TypPunktu.PunktZbiorki => "Punkty zbiórki",
+        TypPunktu.Szpital => "Szpitale",
+        TypPunktu.Schron => "Schrony",
+        TypPunktu.Studnia => "Studnie",
+        _ => "Apteki"
+    };
+
+    public static string Ikona(this TypPunktu t) => t switch
+    {
+        TypPunktu.PunktZbiorki => "bi-people-fill",
+        TypPunktu.Szpital => "bi-hospital",
+        TypPunktu.Schron => "bi-shield-shaded",
+        TypPunktu.Studnia => "bi-droplet-fill",
+        _ => "bi-capsule"
+    };
+
+    public static string Kolor(this TypPunktu t) => t switch
+    {
+        TypPunktu.PunktZbiorki => "#2F9E44",
+        TypPunktu.Szpital => "#C2255C",
+        TypPunktu.Schron => "#5F3DC4",
+        TypPunktu.Studnia => "#1098AD",
+        _ => "#364FC7"
+    };
+
+    public static string Nazwa(this RodzajZagrozenia r) => r switch
+    {
+        RodzajZagrozenia.Chemiczne => "Chemiczne – smuga z wiatrem",
+        RodzajZagrozenia.Pozar => "Pożar – dym z wiatrem",
+        RodzajZagrozenia.Zalanie => "Zalanie",
+        RodzajZagrozenia.Statyczne => "Przeszkoda",
+        _ => "Inne"
+    };
+
+    public static string Kolor(this RodzajZagrozenia r) => r switch
+    {
+        RodzajZagrozenia.Chemiczne => "#E8590C",
+        RodzajZagrozenia.Pozar => "#D62828",
+        RodzajZagrozenia.Zalanie => "#1C7ED6",
+        _ => "#F59F00"
+    };
+
+    // Czas marszu / jazdy: "12 min", "1 godz. 5 min"
+    public static string CzasDrogi(this double sekundy)
+    {
+        var minuty = (int)Math.Max(1, Math.Round(sekundy / 60));
+        return minuty < 60 ? $"{minuty} min" : $"{minuty / 60} godz. {minuty % 60} min";
+    }
+
+    public static string Predkosc(this double ms) => ms.ToString("0.0", CultureInfo.InvariantCulture).Replace('.', ',') + " m/s";
+
     // ---------- Użytkownicy ----------
     public static string Nazwa(this StatusKonta s) => s switch
     {

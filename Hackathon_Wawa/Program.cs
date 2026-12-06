@@ -1,11 +1,15 @@
 using System.Text;
 using System.Threading.RateLimiting;
+<<<<<<< HEAD
 using Hackathon_Wawa.Api.Corridor;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.StaticFiles;
+=======
+>>>>>>> 21ba162 (dodanie funkcjii)
 using Hackathon_Wawa.Api.Data;
 using Hackathon_Wawa.Api.Interfaces;
 using Hackathon_Wawa.Api.Services;
+using Hackathon_Wawa.Api.Services.Routing;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
@@ -88,6 +92,36 @@ builder.Services.AddAuthorization(options =>
         .RequireAuthenticatedUser()
         .RequireClaim("identity_verified", "true"));
 });
+// "Bezpieczny korytarz": silnik tras omijający strefy zagrożeń (sekcja "Routing" w appsettings.json).
+// Valhalla domyślnie (bez klucza); OpenRouteService po ustawieniu Routing:Silnik i klucza w user-secrets.
+builder.Services.Configure<RoutingOptions>(builder.Configuration.GetSection("Routing"));
+var routing = builder.Configuration.GetSection("Routing").Get<RoutingOptions>() ?? new RoutingOptions();
+static Uri AdresZUkosnikiem(string adres) => new(adres.EndsWith('/') ? adres : adres + "/");
+builder.Services.AddHttpClient<ValhallaRoutingEngine>(http =>
+{
+    http.BaseAddress = AdresZUkosnikiem(routing.Valhalla.Url);
+    http.Timeout = TimeSpan.FromSeconds(20);
+    http.DefaultRequestHeaders.UserAgent.ParseAdd("Tarcza/1.0");
+});
+builder.Services.AddHttpClient<OpenRouteServiceRoutingEngine>(http =>
+{
+    http.BaseAddress = AdresZUkosnikiem(routing.OpenRouteService.Url);
+    http.Timeout = TimeSpan.FromSeconds(20);
+    http.DefaultRequestHeaders.UserAgent.ParseAdd("Tarcza/1.0");
+});
+builder.Services.AddTransient<IRoutingEngine>(services =>
+    routing.Silnik.Equals("OpenRouteService", StringComparison.OrdinalIgnoreCase)
+        ? services.GetRequiredService<OpenRouteServiceRoutingEngine>()
+        : services.GetRequiredService<ValhallaRoutingEngine>());
+// Endpoint tras jest publiczny (ewakuacja bez logowania) – limit zapytań na adres IP
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("korytarz", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "nieznany",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }));
+});
+
 // Zachowanie CORS z main, wspólne także dla błędów uwierzytelniania.
 builder.Services.AddCors(options => options.AddPolicy("AllowAll", policy =>
     policy.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader()));
