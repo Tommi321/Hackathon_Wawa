@@ -1,4 +1,8 @@
 using System.Text;
+using System.Threading.RateLimiting;
+using Hackathon_Wawa.Api.Corridor;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.StaticFiles;
 using Hackathon_Wawa.Api.Data;
 using Hackathon_Wawa.Api.Interfaces;
 using Hackathon_Wawa.Api.Services;
@@ -11,11 +15,30 @@ using Scalar.AspNetCore;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<CorridorMapData>();
+builder.Services.AddScoped<CorridorZones>();
+builder.Services.AddHttpClient<CorridorWeather>(http =>
+{
+    http.BaseAddress = new Uri("https://api.open-meteo.com");
+    http.Timeout = TimeSpan.FromSeconds(4);
+});
+builder.Services.AddHttpClient<CorridorRouting>(http => http.Timeout = TimeSpan.FromSeconds(6));
+builder.Services.AddHttpClient<CorridorPlaceSearch>(http =>
+{
+    http.Timeout = TimeSpan.FromSeconds(5);
+    http.DefaultRequestHeaders.UserAgent.ParseAdd("Tarcza/1.0");
+});
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("CorridorRoutes", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 12, Window = TimeSpan.FromMinutes(1) }));
+});
 builder.Services.AddOpenApi();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<AuthService>();
-builder.Services.AddScoped<ConfirmationMail>();
-builder.Services.AddScoped<EmailConfirmationService>();
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<FileStorageService>();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
@@ -42,25 +65,6 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
         options.MapInboundClaims = false;
-        options.Events = new JwtBearerEvents
-        {
-            OnTokenValidated = async context =>
-            {
-                if (context.Principal?.FindFirst("email_confirmed")?.Value == "true")
-                    return;
-
-                if (!Guid.TryParse(context.Principal?.FindFirst("sub")?.Value, out var userId))
-                {
-                    context.Fail("Nieprawidłowa sesja.");
-                    return;
-                }
-
-                var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
-                if (!await db.Users.AnyAsync(user => user.UserId == userId && !user.EmailConfirmed,
-                        context.HttpContext.RequestAborted))
-                    context.Fail("Po potwierdzeniu adresu e-mail zaloguj się ponownie.");
-            }
-        };
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
@@ -79,11 +83,9 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("AccountSession", policy => policy.RequireAuthenticatedUser());
     options.DefaultPolicy = new AuthorizationPolicyBuilder()
         .RequireAuthenticatedUser()
-        .RequireClaim("email_confirmed", "true")
         .Build();
     options.AddPolicy("VerifiedOnly", policy => policy
         .RequireAuthenticatedUser()
-        .RequireClaim("email_confirmed", "true")
         .RequireClaim("identity_verified", "true"));
 });
 // Zachowanie CORS z main, wspólne także dla błędów uwierzytelniania.
@@ -94,6 +96,12 @@ builder.Services.AddCors(options => options.AddPolicy("AllowAll", policy =>
 var webRoot = builder.Environment.WebRootPath
     ?? Path.Combine(builder.Environment.ContentRootPath, "wwwroot");
 Directory.CreateDirectory(Path.Combine(webRoot, "uploads"));
+var clientRoot = builder.Configuration["Pwa:WebRoot"];
+var clientIndex = string.IsNullOrWhiteSpace(clientRoot)
+    ? null
+    : Path.GetFullPath(Path.Combine(clientRoot, "index.html"), builder.Environment.ContentRootPath);
+if (clientIndex is not null && !File.Exists(clientIndex))
+    throw new InvalidOperationException("Pwa:WebRoot musi wskazywać katalog wwwroot opublikowanego klienta.");
 
 var app = builder.Build();
 // Inicjalizacja schematu wyłącznie w Development po włączeniu opcji.
@@ -116,8 +124,26 @@ app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(webRoot)
 });
+if (clientIndex is not null)
+{
+    var contentTypes = new FileExtensionContentTypeProvider();
+    contentTypes.Mappings[".dat"] = "application/octet-stream";
+    contentTypes.Mappings[".webmanifest"] = "application/manifest+json";
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(Path.GetDirectoryName(clientIndex)!),
+        ContentTypeProvider = contentTypes
+    });
+}
 app.UseCors("AllowAll");
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+if (clientIndex is not null)
+{
+    app.MapFallback((HttpContext context) => context.Request.Path.StartsWithSegments("/api")
+        ? Results.NotFound()
+        : Results.File(clientIndex, "text/html; charset=utf-8"));
+}
 app.Run();

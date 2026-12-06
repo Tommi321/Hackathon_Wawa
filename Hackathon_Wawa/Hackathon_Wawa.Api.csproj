@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Hackathon_Wawa.Shared\Hackathon_Wawa.Shared.csproj" />
+    <Content Include="..\Hackathon_Wawa.Client\wwwroot\corridor\warsaw.json" Link="Corridor\warsaw.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

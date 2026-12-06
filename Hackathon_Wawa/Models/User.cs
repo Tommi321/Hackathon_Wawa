@@ -19,7 +19,7 @@ public class User
     public DateTime? EmailCodeExpiresAt { get; set; }
     public DateTime? EmailCodeSentAt { get; set; }
     public string? IdentityProvider { get; set; }
-    public bool HasVerifiedIdentity => EmailConfirmed && IsVerified && !string.IsNullOrEmpty(IdentityProvider);
+    public bool HasVerifiedIdentity => IsVerified && !string.IsNullOrEmpty(IdentityProvider);
 
     public int TrustScore { get; set; } = 0;
 }

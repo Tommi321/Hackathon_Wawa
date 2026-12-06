@@ -7,12 +7,15 @@ namespace Hackathon_Wawa.Api.Services;
 
 public class SqliteReportService(ReportDbContext db) : IReportService
 {
+    public const int UnverifiedReportLimit = 3;
     private static readonly List<CategoryDto> Categories =
     [
         new() { Id = 1, Name = "Wypadek", IconKey = "car-crash", DefaultTtlMinutes = 60 },
         new() { Id = 2, Name = "Pożar", IconKey = "fire", DefaultTtlMinutes = 90 },
         new() { Id = 3, Name = "Utrudnienia drogowe", IconKey = "roadblock", DefaultTtlMinutes = 120 },
-        new() { Id = 4, Name = "Zagrożenie pogodowe", IconKey = "storm", DefaultTtlMinutes = 180 }
+        new() { Id = 4, Name = "Zagrożenie pogodowe", IconKey = "storm", DefaultTtlMinutes = 180 },
+        new() { Id = 5, Name = "Wyciek chemiczny", IconKey = "exclamation-diamond", DefaultTtlMinutes = 120 },
+        new() { Id = 6, Name = "Zalany wiadukt", IconKey = "water", DefaultTtlMinutes = 120 }
     ];
 
     public Task<List<CategoryDto>> GetCategoriesAsync() => Task.FromResult(Categories.ToList());
@@ -31,7 +34,10 @@ public class SqliteReportService(ReportDbContext db) : IReportService
         return report is null ? null : ToDto(report);
     }
 
-    public async Task<StoredReport?> CreateAsync(Guid publicId, CreateReportRequest request, int? authorId = null)
+    public bool IsReportCategory(int categoryId) => Categories.Any(category => category.Id == categoryId);
+
+    public async Task<StoredReport?> CreateAsync(Guid publicId, CreateReportRequest request, int? authorId = null,
+        bool limitUnverified = false)
     {
         var category = Categories.Find(category => category.Id == request.CategoryId);
         if (category is null)
@@ -42,12 +48,14 @@ public class SqliteReportService(ReportDbContext db) : IReportService
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO StoredReports (PublicId, AuthorId, CategoryId, Latitude, Longitude, Description, PhotoUrl,
                 CreatedAt, UpdatedAt, ExpiresAt, ConfirmationsCount, DenialsCount)
-            VALUES ({publicId}, {authorId}, {request.CategoryId}, {request.Latitude}, {request.Longitude},
-                {request.Description}, {request.PhotoUrl}, {now}, {now}, {expires}, 1, 0)
+            SELECT {publicId}, {authorId}, {request.CategoryId}, {request.Latitude}, {request.Longitude},
+                {request.Description}, {request.PhotoUrl}, {now}, {now}, {expires}, 1, 0
+            WHERE NOT {limitUnverified} OR
+                (SELECT COUNT(*) FROM StoredReports WHERE AuthorId = {authorId}) < {UnverifiedReportLimit}
             ON CONFLICT (PublicId) DO NOTHING
             """);
 
-        return await db.StoredReports.AsNoTracking().SingleAsync(report => report.PublicId == publicId);
+        return await db.StoredReports.AsNoTracking().SingleOrDefaultAsync(report => report.PublicId == publicId);
     }
 
     public async Task<ReportDto?> VoteAsync(Guid reportId, bool isConfirmed)

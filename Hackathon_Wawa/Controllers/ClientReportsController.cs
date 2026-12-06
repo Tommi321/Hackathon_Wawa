@@ -28,6 +28,8 @@ public class ClientReportsController(ReportDbContext db, SqliteReportService rep
                 2 => "bi-fire",
                 3 => "bi-cone-striped",
                 4 => "bi-cloud-lightning",
+                5 => "bi-exclamation-diamond",
+                6 => "bi-water",
                 _ => "bi-exclamation-triangle"
             },
             CzasWaznosciMin = category.DefaultTtlMinutes
@@ -65,13 +67,18 @@ public class ClientReportsController(ReportDbContext db, SqliteReportService rep
         return Ok(ToClientReport(report, images.Select(image => ToClientImage(image, authorId)), votes, authorId));
     }
 
-    [Authorize("VerifiedOnly")]
+    [Authorize]
     [HttpPost]
     public async Task<IActionResult> Create(ClientReportRequest request)
     {
         if (request.IdLokalne == Guid.Empty)
             return BadRequest("Brakuje identyfikatora zgłoszenia.");
+        if (!reports.IsReportCategory(request.KategoriaId))
+            return BadRequest("Nieprawidłowa kategoria.");
 
+        var user = await users.Users.AsNoTracking().SingleOrDefaultAsync(item => item.UserId == currentUser.UserId);
+        if (user is null)
+            return Unauthorized();
         var authorId = await ClientAccountController.GetIdAsync(users, currentUser.UserId);
         if (authorId == 0)
             return Unauthorized();
@@ -82,13 +89,13 @@ public class ClientReportsController(ReportDbContext db, SqliteReportService rep
             Latitude = request.Lat,
             Longitude = request.Lng,
             Description = request.Opis
-        }, authorId);
+        }, authorId, limitUnverified: !user.HasVerifiedIdentity);
 
         if (report is not null && report.AuthorId != authorId)
             return Conflict("Identyfikator zgłoszenia jest już używany.");
 
         return report is null
-            ? BadRequest("Nieprawidłowa kategoria.")
+            ? Conflict("Wykorzystano limit 3 zgłoszeń bez weryfikacji tożsamości.")
             : CreatedAtAction(nameof(Get), new { id = report.Id }, new { Zgloszenie = ToClientReport(report) });
     }
 
@@ -173,7 +180,7 @@ public class ClientReportsController(ReportDbContext db, SqliteReportService rep
         return NoContent();
     }
 
-    [Authorize("VerifiedOnly")]
+    [Authorize]
     [HttpPost("{id:int}/media")]
     [RequestSizeLimit(6 * 1024 * 1024)]
     public async Task<IActionResult> UploadImage(int id, [FromQuery] Guid idLokalne,
@@ -246,6 +253,8 @@ public class ClientReportsController(ReportDbContext db, SqliteReportService rep
         IdLokalne = report.PublicId,
         AutorId = report.AuthorId ?? 0,
         KategoriaId = report.CategoryId,
+        PromienM = 50,
+        Status = report.ExpiresAt > DateTime.UtcNow ? "UNVERIFIED" : "STALE",
         Opis = report.Description,
         Lat = report.Latitude,
         Lng = report.Longitude,
