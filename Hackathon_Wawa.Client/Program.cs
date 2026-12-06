@@ -22,7 +22,7 @@ builder.Services.AddScoped<Tozsamosc>();
 
 if (tryb == "Api")
 {
-    var adresApi = builder.Configuration["Dane:AdresApi"] ?? "https://localhost:7001/";
+    var adresApi = builder.Configuration["Dane:AdresApi"] ?? builder.HostEnvironment.BaseAddress;
     builder.Services.AddScoped(_ => new HttpClient { BaseAddress = new Uri(adresApi) });
     builder.Services.AddScoped<IDaneService, ApiDaneService>();
 }

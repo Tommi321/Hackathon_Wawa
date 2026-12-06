@@ -7,7 +7,7 @@
 @inject IConfiguration Konfiguracja
 @implements IDisposable
 
-<PageTitle>Bezpieczny korytarz – Tarcza</PageTitle>
+<PageTitle>Bezpieczny korytarz – Alerto</PageTitle>
 
 <header class="dashboard-intro korytarz-intro">
     <div class="dashboard-intro-copy">
@@ -134,7 +134,7 @@
             </div>
             <span class="dashboard-map-label"><i class="bi bi-layers" aria-hidden="true"></i> @OpisPodkladu</span>
         </div>
-        <MapaKorytarza @ref="mapa" Strefy="Korytarz.Strefy" Punkty="Punkty.Baza.Punkty" TypyWidoczne="widoczneTypy"
+        <MapaKorytarza @ref="mapa" Strefy="Korytarz.Strefy" Zgloszenia="Korytarz.Zgloszenia" Punkty="Punkty.Baza.Punkty" TypyWidoczne="widoczneTypy"
                        Trasa="Korytarz.Trasa" Start="Korytarz.Start" Pozycja="Alerty.Pozycja" Online="Kolejka.Online"
                        TrybWyboruStartu="trybWyboru" Wysokosc="clamp(420px, 62vh, 680px)"
                        OnKliknieto="KliknietoMape" OnWybranoPunkt="WybranoPunkt" OnPodklad="p => podklad = p" />
@@ -153,6 +153,7 @@
                 {
                     <span><i class="korytarz-plama" style="--kolor: @rodzaj.Kolor()" aria-hidden="true"></i> @rodzaj.Nazwa()</span>
                 }
+                <span><i class="korytarz-plama" style="--kolor:#495057" aria-hidden="true"></i> Zgłoszenie bez strefy</span>
                 <span class="cichy">Linia przerywana – zgłoszenie niepotwierdzone. Trasa przerywana – kierunek przybliżony (offline).</span>
             </p>
         </div>
@@ -168,6 +169,7 @@
 
         <div class="korytarz-sekcja">
             <h3>Skąd</h3>
+            <PoleTrasy Etykieta="Punkt A — miejsce startu" Wybrano="UstawSzukanyStart" />
             <p class="korytarz-start">
                 @if (Korytarz.Start is { } start)
                 {
@@ -201,6 +203,7 @@
 
         <div class="korytarz-sekcja">
             <h3>Dokąd</h3>
+            <PoleTrasy Etykieta="Punkt B — miejsce docelowe" Wybrano="Korytarz.UstawCel" />
             <div class="filtry-grupa" role="group" aria-label="Typy celu trasy">
                 @foreach (var typ in Enum.GetValues<TypPunktu>())
                 {
@@ -324,20 +327,28 @@
         </div>
 
         <div class="korytarz-sekcja">
-            <h3>Strefy zagrożeń (@Korytarz.Strefy.Count)</h3>
-            @if (Korytarz.Strefy.Count == 0)
+            <h3>Zgłoszenia na mapie (@Korytarz.Zgloszenia.Count)</h3>
+            @if (Korytarz.Zgloszenia.Count == 0)
             {
-                <p class="cichy">Brak aktywnych zgłoszeń, które blokują przejście.</p>
+                <p class="cichy">Brak aktywnych lub oczekujących zgłoszeń.</p>
             }
             else
             {
                 <ul class="korytarz-strefy">
-                    @foreach (var s in Korytarz.Strefy.OrderByDescending(s => s.ZasiegM))
+                    @foreach (var s in Korytarz.Zgloszenia.OrderByDescending(s => s.ZasiegM))
                     {
                         <li @key="s.Id">
                             <span class="korytarz-ikona maly" style="--kolor: @s.Rodzaj.Kolor()"><i class="bi @s.Ikona" aria-hidden="true"></i></span>
                             <span>
-                                <strong>@s.Nazwa</strong> <small class="cichy">@(s.Potwierdzona ? "potwierdzone" : "niepotwierdzone")</small>
+                                @if (s.ZgloszenieId is int idZgloszenia)
+                                {
+                                    <a href="@($"zgloszenia/{idZgloszenia}")"><strong>@s.Nazwa</strong></a>
+                                    <small class="cichy">@(s.Potwierdzona ? "Potwierdzone" : "Niepotwierdzone")</small>
+                                }
+                                else
+                                {
+                                    <strong>@s.Nazwa</strong>
+                                }
                                 <small>@s.Opis</small>
                             </span>
                         </li>
@@ -424,6 +435,12 @@
 
     private static double KierunekDoCelu(TrasaEwakuacji t) => Geo.KierunekStopnie(t.Start.Lat, t.Start.Lng, t.Cel.Lat, t.Cel.Lng);
 
+    private void UstawSzukanyStart(PunktBezpieczny punkt)
+    {
+        trybWyboru = false;
+        Korytarz.UstawStart(new PunktGeo(punkt.Lat, punkt.Lng), zGps: false);
+    }
+
     private async Task Wyznacz()
     {
         trybWyboru = false;
@@ -442,8 +459,9 @@
         // Pierwsze kliknięcie bez wybranego startu też go ustawia – najprostsze na komputerze bez GPS
         if (!trybWyboru && Korytarz.Start is not null) return;
         trybWyboru = false;
+        var przelicz = Korytarz.Trasa is not null;
         Korytarz.UstawStart(punkt, false);
-        if (Korytarz.Trasa is not null) await Korytarz.WyznaczAsync();
+        if (przelicz) await Korytarz.WyznaczAsync();
     }
 
     private async Task WybranoPunkt(string id)

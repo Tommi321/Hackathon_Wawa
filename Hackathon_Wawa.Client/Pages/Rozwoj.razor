@@ -1,12 +1,12 @@
 @page "/rozwoj"
 
-<PageTitle>Plan rozwoju – Tarcza</PageTitle>
+<PageTitle>Plan rozwoju – Alerto</PageTitle>
 
 <header class="dashboard-intro roadmap-intro">
     <div class="dashboard-intro-copy">
-        <p class="dashboard-kicker"><i class="bi bi-grid" aria-hidden="true"></i> Tarcza</p>
+        <p class="dashboard-kicker"><i class="bi bi-grid" aria-hidden="true"></i> Alerto</p>
         <h1>Plan rozwoju</h1>
-        <p>Funkcje, które chcemy dodać do mapy, zgłoszeń i alertów.</p>
+        <p>Przejdź do funkcji mapy, zgłoszeń i alertów.</p>
     </div>
     <a class="dashboard-locate" href=""><i class="bi bi-map" aria-hidden="true"></i> Wróć do mapy</a>
 </header>
@@ -14,8 +14,7 @@
 <section class="roadmap-section" aria-labelledby="roadmap-title">
     <div class="roadmap-heading">
         <div>
-            <h2 id="roadmap-title">Planowane funkcje</h2>
-            <p>Te funkcje są w planie i nie są jeszcze dostępne w aplikacji.</p>
+            <h2 id="roadmap-title">Funkcje Alerto</h2>
         </div>
         <div class="roadmap-filters" role="group" aria-label="Obszar rozwoju">
             @foreach (var obszar in Obszary)
@@ -36,6 +35,14 @@
                 </div>
                 <h3>@funkcja.Nazwa</h3>
                 <p>@funkcja.Opis</p>
+                @if (funkcja.Adres is { } adres)
+                {
+                    <a class="btn-t-jasny" href="@adres">Otwórz @funkcja.Nazwa.ToLowerInvariant()</a>
+                }
+                else
+                {
+                    <span class="cichy">Wymaga integracji z dostawcą</span>
+                }
             </article>
         }
     </div>
@@ -45,18 +52,20 @@
     private static readonly string[] Obszary = ["Wszystkie", "Mapa", "Alerty", "Społeczność"];
     private string wybranyObszar = "Wszystkie";
 
-    private sealed record Funkcja(string Nazwa, string Obszar, string Ikona, string Opis);
+    private sealed record Funkcja(string Nazwa, string Obszar, string Ikona, string Opis, string? Adres = null);
 
     private static readonly Funkcja[] Funkcje =
     [
-        new("Warstwy mapy", "Mapa", "bi-layers", "Punkty pomocy, utrudnienia drogowe i komunikaty instytucji na osobnych warstwach."),
-        new("Historia zdarzeń", "Mapa", "bi-clock-history", "Przegląd zmian zgłoszeń oraz archiwum zdarzeń widoczne na osi czasu."),
-        new("Mapa bez internetu", "Mapa", "bi-cloud-download", "Pobieranie wybranych obszarów mapy na urządzenie przed utratą połączenia."),
-        new("Obserwowane obszary", "Alerty", "bi-bookmark-heart", "Zapisywanie miejsc i promieni, dla których chcesz otrzymywać ostrzeżenia."),
-        new("Alerty push i SMS", "Alerty", "bi-bell", "Powiadomienia o ważnych zdarzeniach także wtedy, gdy aplikacja jest zamknięta."),
-        new("Komunikaty instytucji", "Alerty", "bi-broadcast", "Sprawdzone komunikaty pogodowe i miejskie z oznaczeniem źródła i czasu."),
+        new("Warstwy mapy", "Mapa", "bi-layers", "Przełączaj warstwy zagrożeń oraz osobno szpitale, apteki i inne punkty pomocy.", "./"),
+        new("Historia zdarzeń", "Mapa", "bi-clock-history", "Przeglądaj oś czasu i otwieraj ostatnio obejrzane widoki historii również offline.", "historia"),
+        new("Zgłoszenia w korytarzu", "Mapa", "bi-signpost-split", "Zobacz zgłoszenia społeczności na mapie Bezpiecznego korytarza.", "korytarz"),
+        new("Mapa bez internetu", "Mapa", "bi-cloud-download", "Zapisz schemat Warszawy i punkty pomocy na urządzeniu.", "aplikacja"),
+        new("Obserwowane obszary", "Alerty", "bi-bookmark-heart", "Zapisywanie miejsc i promieni, dla których chcesz otrzymywać ostrzeżenia.", "powiadomienia"),
+        new("Test powiadomień", "Alerty", "bi-bell", "Sprawdź dostarczanie powiadomień systemowych na tym urządzeniu.", "powiadomienia"),
+        new("Alerty po zamknięciu aplikacji", "Alerty", "bi-phone-vibrate", "Powiadomienia push i SMS po zamknięciu aplikacji."),
+        new("Komunikaty instytucji", "Alerty", "bi-broadcast", "Sprawdzone komunikaty pogodowe i miejskie z oznaczeniem źródła i czasu.", "komunikaty"),
         new("Weryfikacja tożsamości", "Społeczność", "bi-person-check", "Potwierdzenie tożsamości przez zewnętrznego dostawcę, np. mObywatel lub bank."),
-        new("Panel moderacji", "Społeczność", "bi-shield-check", "Kolejka nadużyć, decyzje moderatorów i historia zmian zgłoszenia."),
-        new("Łączenie zgłoszeń", "Społeczność", "bi-diagram-3", "Grupowanie relacji różnych osób opisujących to samo zdarzenie.")
+        new("Panel moderacji", "Społeczność", "bi-shield-check", "Kolejka nadużyć, decyzje moderatorów i historia zmian zgłoszenia.", "moderacja"),
+        new("Łączenie zgłoszeń", "Społeczność", "bi-diagram-3", "Grupowanie relacji różnych osób opisujących to samo zdarzenie.", "historia?widok=powiazane")
     ];
 }

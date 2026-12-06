@@ -219,6 +219,8 @@ public static class Widok
         TypObiektu.Szkola => "Szkoła",
         TypObiektu.Schron => "Schronienie",
         TypObiektu.PunktWody => "Punkt wody",
+        TypObiektu.Apteka => "Apteka",
+        TypObiektu.PunktZbiorki => "Punkt zbiórki",
         _ => "Wodociągi"
     };
 
@@ -229,6 +231,8 @@ public static class Widok
         TypObiektu.Szkola => "bi-mortarboard",
         TypObiektu.Schron => "bi-shield-shaded",
         TypObiektu.PunktWody => "bi-cup-straw",
+        TypObiektu.Apteka => "bi-capsule",
+        TypObiektu.PunktZbiorki => "bi-people-fill",
         _ => "bi-moisture"
     };
 

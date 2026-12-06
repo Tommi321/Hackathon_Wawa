@@ -234,7 +234,7 @@ window.korytarz = (function () {
     function warstwyDanych(m) {
         const P = palety[m.motyw] || palety.light;
         const kolorStrefy = ['match', ['get', 'rodzaj'], 'Chemiczne', koloryStref.Chemiczne, 'Pozar', koloryStref.Pozar,
-            'Zalanie', koloryStref.Zalanie, koloryStref.Statyczne];
+            'Zalanie', koloryStref.Zalanie, 'Brak', '#495057', koloryStref.Statyczne];
         const kolorPunktu = ['match', ['get', 'typ'], 'PunktZbiorki', koloryPunktow.PunktZbiorki, 'Szpital', koloryPunktow.Szpital,
             'Schron', koloryPunktow.Schron, 'Studnia', koloryPunktow.Studnia, koloryPunktow.Apteka];
         const punkty = {
@@ -277,13 +277,7 @@ window.korytarz = (function () {
                 paint: { 'line-color': KOLOR_TRASY, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3, 16, 6], 'line-dasharray': [1.5, 1] }
             },
             punkty,
-            {
-                id: 'k-zrodla', type: 'circle', source: 'k-zrodla',
-                paint: {
-                    'circle-color': kolorStrefy, 'circle-radius': 8, 'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 2.5,
-                    'circle-opacity': ['case', ['==', ['get', 'potwierdzona'], true], 1, 0.75]
-                }
-            },
+
             {
                 id: 'k-cel', type: 'circle', source: 'k-cel',
                 paint: { 'circle-radius': 15, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': KOLOR_TRASY, 'circle-stroke-width': 4 }
@@ -352,6 +346,40 @@ window.korytarz = (function () {
         });
     }
 
+    function ikonaZgloszenia(klasa) {
+        return typeof klasa === 'string' && /^bi-[a-z0-9-]+$/.test(klasa) ? klasa : 'bi-exclamation-triangle';
+    }
+
+    function kolorZgloszenia(rodzaj) {
+        return rodzaj === 'Brak' ? '#495057' : (koloryStref[rodzaj] || koloryStref.Statyczne);
+    }
+
+    function ustawZnacznikiZgloszen(m) {
+        m.znacznikiZgloszen.forEach(marker => marker.remove());
+        m.znacznikiZgloszen = m.dane.zrodla.features.map(cecha => {
+            const p = cecha.properties;
+            const wspolrzedne = cecha.geometry.coordinates;
+            const przycisk = document.createElement('button');
+            przycisk.type = 'button';
+            przycisk.className = 'k-znacznik-zgloszenia';
+            przycisk.style.setProperty('--kolor-zgloszenia', kolorZgloszenia(p.rodzaj));
+            przycisk.setAttribute('aria-label', p.nazwa);
+            const ikona = document.createElement('i');
+            ikona.className = 'bi ' + ikonaZgloszenia(p.ikona);
+            ikona.setAttribute('aria-hidden', 'true');
+            przycisk.append(ikona);
+            przycisk.addEventListener('click', event => {
+                event.stopPropagation();
+                if (m.trybWyboru) {
+                    m.dotnet.invokeMethodAsync('KliknietoMape', wspolrzedne[1], wspolrzedne[0]).catch(() => {});
+                    return;
+                }
+                dymekStref(m, [cecha], wspolrzedne);
+            });
+            return new maplibregl.Marker({ element: przycisk }).setLngLat(wspolrzedne).addTo(m.mapa);
+        });
+    }
+
     function dymekStref(m, cechy, lngLat) {
         const widziane = {};
         const lista = cechy.filter(function (c) {
@@ -362,11 +390,15 @@ window.korytarz = (function () {
         let html = '<div class="k-dymek">';
         lista.forEach(function (c) {
             const p = c.properties;
-            html += '<div class="k-dymek-strefa"><span class="k-dymek-typ" style="--kolor:' + (koloryStref[p.rodzaj] || '#F59F00') + '">' +
-                bezpieczny(p.nazwa) + '</span>' +
+            const reportId = Number(p.zgloszenieId);
+            const szczegoly = Number.isSafeInteger(reportId) && reportId > 0
+                ? '<a href="' + new URL('zgloszenia/' + reportId, document.baseURI).href + '">Otwórz zgłoszenie</a>'
+                : '';
+            html += '<div class="k-dymek-strefa"><span class="k-dymek-typ" style="--kolor:' + kolorZgloszenia(p.rodzaj) + '">' +
+                '<i class="bi ' + ikonaZgloszenia(p.ikona) + '" aria-hidden="true"></i> ' + bezpieczny(p.nazwa) + '</span>' +
                 '<div class="k-dymek-meta">' + (p.potwierdzona ? '<i class="bi bi-people-fill"></i> potwierdzone' : '<i class="bi bi-question-circle"></i> niepotwierdzone') +
-                ' · zasięg ' + bezpieczny(p.zasieg) + '</div>' +
-                '<div class="k-dymek-opis">' + bezpieczny(p.opis) + '</div></div>';
+                (p.zasieg ? ' · zasięg ' + bezpieczny(p.zasieg) : '') + '</div>' +
+                '<div class="k-dymek-opis">' + bezpieczny(p.opis) + '</div>' + szczegoly + '</div>';
         });
         html += '</div>';
         new maplibregl.Popup({ maxWidth: '300px' }).setLngLat(lngLat).setHTML(html).addTo(m.mapa);
@@ -376,18 +408,17 @@ window.korytarz = (function () {
         const mapa = m.mapa;
         mapa.on('click', function (e) {
             const obszar = [[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]];
-            const warstwy = ['k-punkty', 'k-zrodla', 'k-strefy-wypelnienie'].filter(function (w) { return mapa.getLayer(w); });
+            const warstwy = ['k-punkty', 'k-strefy-wypelnienie'].filter(function (w) { return mapa.getLayer(w); });
             const trafione = mapa.queryRenderedFeatures(obszar, { layers: warstwy });
             const punkt = trafione.find(function (c) { return c.layer.id === 'k-punkty'; });
+
             if (punkt && !m.trybWyboru) { dymekPunktu(m, punkt, punkt.geometry.coordinates); return; }
-            const strefy = trafione.filter(function (c) { return c.layer.id !== 'k-punkty'; });
+            const strefy = trafione.filter(function (c) { return c.layer.id === 'k-strefy-wypelnienie'; });
             if (strefy.length > 0 && !m.trybWyboru) { dymekStref(m, strefy, e.lngLat); return; }
             m.dotnet.invokeMethodAsync('KliknietoMape', e.lngLat.lat, e.lngLat.lng).catch(function () { });
         });
-        ['k-punkty', 'k-zrodla'].forEach(function (w) {
-            mapa.on('mouseenter', w, function () { if (!m.trybWyboru) mapa.getCanvas().style.cursor = 'pointer'; });
-            mapa.on('mouseleave', w, function () { mapa.getCanvas().style.cursor = m.trybWyboru ? 'crosshair' : ''; });
-        });
+        mapa.on('mouseenter', 'k-punkty', function () { if (!m.trybWyboru) mapa.getCanvas().style.cursor = 'pointer'; });
+        mapa.on('mouseleave', 'k-punkty', function () { mapa.getCanvas().style.cursor = m.trybWyboru ? 'crosshair' : ''; });
     }
 
     // ---------- API dla Blazora ----------
@@ -404,6 +435,7 @@ window.korytarz = (function () {
         if (!element || !window.maplibregl) return { ok: false, podklad: 'brak' };
 
         const m = { dotnet: dotnet, dane: {}, typy: null, motyw: opcje.motyw === 'dark' ? 'dark' : 'light', podklad: 'brak', gotowa: false, trybWyboru: false };
+        m.znacznikiZgloszen = [];
         WARSTWY_DANYCH.forEach(function (n) { m.dane[n] = PUSTE; });
         m.podklad = await wybierzPodklad(!!opcje.online);
         try {
@@ -443,6 +475,10 @@ window.korytarz = (function () {
         Object.keys(dane).forEach(function (nazwa) {
             if (WARSTWY_DANYCH.indexOf(nazwa) < 0) return;
             m.dane[nazwa] = dane[nazwa] || PUSTE;
+            if (nazwa === 'zrodla') {
+                ustawZnacznikiZgloszen(m);
+                return;
+            }
             zastosuj(m, nazwa);
         });
     }
@@ -500,6 +536,7 @@ window.korytarz = (function () {
     function usun(id) {
         const m = mapy[id];
         if (!m) return;
+        m.znacznikiZgloszen.forEach(marker => marker.remove());
         try { m.mapa && m.mapa.remove(); } catch (e) { }
         delete mapy[id];
     }

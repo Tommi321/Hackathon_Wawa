@@ -9,13 +9,13 @@ public class PamiecLokalna(IJSRuntime js)
 {
     private static readonly JsonSerializerOptions Opcje = new(JsonSerializerDefaults.Web);
 
-    public async Task ZapiszAsync<T>(string klucz, T wartosc)
+    public async Task ZapiszAsync<T>(string klucz, T wartosc, bool wymagany = false)
     {
         try
         {
             await js.InvokeVoidAsync("tarcza.zapisz", klucz, JsonSerializer.Serialize(wartosc, Opcje));
         }
-        catch (JSException)
+        catch (JSException) when (!wymagany)
         {
             // Pamięć pełna albo tryb prywatny – trudno, działamy dalej bez zapisu
         }

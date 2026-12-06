@@ -1,0 +1,82 @@
+@page "/aplikacja"
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+<PageTitle>Alerto na telefonie</PageTitle>
+
+<h1>Alerto na telefonie</h1>
+<tarcza-install class="panel d-block mb-4">
+    <div class="d-flex align-items-center gap-3 mb-3">
+        <img class="rounded-3" src="alerto-apple-touch.png" width="60" height="60" alt="" />
+        <h2 class="h5 mb-0">Alerto</h2>
+    </div>
+    <p data-installed hidden>Aplikacja jest otwarta w trybie zainstalowanym.</p>
+    <button class="btn-t" type="button" data-install hidden>Zainstaluj Alerto</button>
+    <p data-manual>Na Androidzie użyj menu przeglądarki. Na iPhonie otwórz Alerto w Safari i wybierz „Udostępnij” → „Dodaj do ekranu początkowego”.</p>
+</tarcza-install>
+<section class="panel">
+    <h2>Tryb offline</h2>
+    <tarcza-offline-status><p role="status">Sprawdzam pamięć offline…</p></tarcza-offline-status>
+    <p>Po pierwszym wczytaniu możesz otworzyć aplikację bez internetu. Zapisane zgłoszenia i zdjęcia trafią do kolejki na telefonie, a po powrocie połączenia zostaną wysłane z aktywnej sesji.</p>
+    <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn-t" disabled="@zapisuje" @onclick="ZapiszMapeAsync">Zapisz pakiet Warszawy offline</button>
+        <button type="button" class="btn-t-jasny" @onclick="PokazMapeAsync">Pokaż schemat i punkty pomocy</button>
+    </div>
+    @if (statusPakietu is not null) { <p class="mt-2 mb-0" role="status">@statusPakietu</p> }
+</section>
+<div id="podglad-pakietu" class="mt-3" aria-label="Schemat Warszawy i punkty pomocy" style="@(widocznaMapa ? "height:420px" : "display:none")"></div>
+<style>tarcza-install [hidden] { display: none; }</style>
+@code {
+    private bool zapisuje;
+    private bool widocznaMapa;
+    private bool odswiezPodglad;
+
+    private void PokazMapeAsync()
+    {
+        widocznaMapa = true;
+        odswiezPodglad = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!odswiezPodglad) return;
+        odswiezPodglad = false;
+        try
+        {
+            var pakiet = await JS.InvokeAsync<System.Text.Json.JsonElement>("corridor.readPack");
+            widocznaMapa = await JS.InvokeAsync<bool>("corridor.show", "podglad-pakietu", pakiet, null);
+            if (!widocznaMapa) statusPakietu = "Nie można wyświetlić schematu w tej przeglądarce.";
+        }
+        catch (JSException)
+        {
+            widocznaMapa = false;
+            statusPakietu = "Nie udało się otworzyć schematu Warszawy.";
+        }
+        StateHasChanged();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (!widocznaMapa) return;
+        try { await JS.InvokeVoidAsync("corridor.close", "podglad-pakietu"); }
+        catch (JSException) { }
+    }
+    private string? statusPakietu;
+
+    private async Task ZapiszMapeAsync()
+    {
+        zapisuje = true;
+        try
+        {
+            var pakiet = await JS.InvokeAsync<System.Text.Json.JsonElement>("corridor.readPack");
+            var zapisano = await JS.InvokeAsync<bool>("corridor.storePack", pakiet);
+            statusPakietu = zapisano
+                ? "Schemat Warszawy i punkty pomocy są gotowe do otwarcia offline."
+                : "Poczekaj, aż aplikacja zakończy przygotowanie pamięci offline, i spróbuj ponownie.";
+        }
+        catch (JSException)
+        {
+            statusPakietu = "Nie udało się zapisać pakietu. Spróbuj ponownie przy dostępie do internetu.";
+        }
+        finally { zapisuje = false; }
+    }
+}

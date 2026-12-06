@@ -255,3 +255,5 @@
 }
 .map-unavailable i { font-size: 1.7rem; color: var(--t-akcent); }
 .map-unavailable p { margin: 0; max-width: 33ch; }
+
+#alerto-update[hidden] { display: none; }

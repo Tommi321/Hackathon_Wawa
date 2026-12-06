@@ -6,7 +6,7 @@
 @inject NavigationManager Nav
 @implements IDisposable
 
-<PageTitle>Potwierdź tożsamość – Tarcza</PageTitle>
+<PageTitle>Potwierdź tożsamość – Alerto</PageTitle>
 
 @* Potwierdzenie tożsamości – wymagane, żeby zgłaszać i oceniać zagrożenia.
    Prawdziwa wersja: przekierowanie do login.gov.pl (Węzeł Krajowy: mObywatel, Profil Zaufany, bank).
@@ -44,7 +44,7 @@
                 <i class="bi bi-info-circle"></i>
                 <strong>Symulacja na potrzeby demo.</strong>
                 W prawdziwej aplikacji otworzy się teraz oficjalna strona logowania login.gov.pl.
-                Logujesz się tam, a Tarcza dostaje tylko informację „tożsamość potwierdzona” – nie widzi hasła ani danych z dowodu.
+                Logujesz się tam, a Alerto dostaje tylko informację „tożsamość potwierdzona” – nie widzi hasła ani danych z dowodu.
             </p>
             <div class="weryfikacja-akcje">
                 <button type="button" class="btn-t" @onclick="Potwierdz" disabled="@pracuje">
@@ -103,7 +103,7 @@
 
             <div class="ramka-112">
                 <i class="bi bi-telephone-fill"></i>
-                <div><strong>W zagrożeniu życia nie czekaj.</strong> Dzwoń pod 112 – Tarcza nie powiadamia służb.</div>
+                <div><strong>W zagrożeniu życia nie czekaj.</strong> Dzwoń pod 112 – Alerto nie powiadamia służb.</div>
                 <a href="tel:112" class="btn-t btn-t-alarm btn-t-maly">112</a>
             </div>
 

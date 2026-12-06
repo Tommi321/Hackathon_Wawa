@@ -132,3 +132,23 @@
 [data-bs-theme=dark] .maplibregl-ctrl-group button .maplibregl-ctrl-icon { filter: invert(1); }
 [data-bs-theme=dark] .maplibregl-ctrl-attrib { background: rgba(20, 30, 41, .8); color: var(--t-tusz-cichy); }
 [data-bs-theme=dark] .maplibregl-ctrl-attrib a { color: var(--t-tusz-cichy); }
+
+.k-znacznik-zgloszenia {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: var(--kolor-zgloszenia);
+    color: #fff;
+    box-shadow: 0 2px 6px #0005;
+    font-size: 15px;
+    cursor: pointer;
+}
+
+.k-znacznik-zgloszenia:focus-visible {
+    outline: 2px solid #0f1a26;
+    outline-offset: 2px;
+}

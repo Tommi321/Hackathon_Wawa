@@ -85,7 +85,9 @@ public enum TypObiektu
     Szkola,
     Schron,
     PunktWody,
-    Wodociagi
+    Wodociagi,
+    Apteka,
+    PunktZbiorki
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ZrodloZgloszenia>))]

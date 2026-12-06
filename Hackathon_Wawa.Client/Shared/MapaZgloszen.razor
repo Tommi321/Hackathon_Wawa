@@ -81,7 +81,7 @@
     private string Podpis() =>
         string.Join(';', Zgloszenia.Select(w => $"{w.Z.Id}:{w.Z.Status}:{w.Ocena.Poziom}:{w.Ocena.Pewnosc}:{w.Ocena.PromienStrefyM}:{w.Z.DataAktualizacji.Ticks}"))
         + "|" + string.Join(';', Oczekujace.Select(o => $"{o.Id}:{o.Status}"))
-        + "|" + Obiekty.Count;
+        + "|" + string.Join(',', Obiekty.Select(o => o.Id));
 
     private IEnumerable<object> Strefy() => Zgloszenia.Select(w => new
     {

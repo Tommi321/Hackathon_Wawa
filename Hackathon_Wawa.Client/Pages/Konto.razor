@@ -6,7 +6,9 @@
 @inject IJSRuntime JS
 @implements IDisposable
 
-<PageTitle>Ustawienia konta – Tarcza</PageTitle>
+<PageTitle>Ustawienia konta – Alerto</PageTitle>
+
+<a class="btn-t-jasny mb-3" href="powiadomienia"><i class="bi bi-bell" aria-hidden="true"></i> Ustawienia powiadomień</a>
 
 <header class="dashboard-intro workspace-page-intro">
     <div class="dashboard-intro-copy">
@@ -16,7 +18,7 @@
     </div>
     @if (Dane is ApiDaneService)
     {
-        <a class="dashboard-locate" href="@(Sesja.Aktualny is { EmailPotwierdzony: false } ? "potwierdz-email" : "logowanie")">
+        <a class="dashboard-locate" href="logowanie">
             <i class="bi bi-person" aria-hidden="true"></i> @(Sesja.Aktualny is null ? "Zaloguj się" : "Dostęp do konta")
         </a>
     }
@@ -43,12 +45,12 @@ else
             }
             else
             {
-                <p class="cichy mb-0">Bez potwierdzenia możesz oglądać mapę i dostawać alerty, ale nie możesz zgłaszać ani oceniać.</p>
+                <p class="cichy mb-0">@(Dane is ApiDaneService ? "Możesz wysłać do trzech zgłoszeń i otrzymywać alerty. Ocenianie zgłoszeń wymaga potwierdzonej tożsamości." : "Ocenianie i dodawanie zgłoszeń wymaga potwierdzonej tożsamości.")</p>
             }
         </div>
         @if (Dane is ApiDaneService)
         {
-            <a class="btn-t-jasny" href="@(ja.EmailPotwierdzony ? "logowanie" : "potwierdz-email")">
+            <a class="btn-t-jasny" href="logowanie">
                 <i class="bi bi-person-check" aria-hidden="true"></i> Status konta
             </a>
         }

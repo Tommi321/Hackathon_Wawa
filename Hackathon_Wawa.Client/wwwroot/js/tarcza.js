@@ -344,20 +344,35 @@ window.tarcza = (function () {
         } catch (e) { /* przeglądarka zablokowała dźwięk – zostaje baner */ }
     }
 
-    function alarm(poziom, tytul, tresc, url) {
+    async function alarm(poziom, tytul, tresc, url) {
         try { if (navigator.vibrate) navigator.vibrate(poziom === 1 ? [300, 120, 300, 120, 300] : [200, 100, 200]); } catch (e) { }
         sygnal(poziom);
-        // Gdy aplikacja jest w tle – powiadomienie systemowe (jeśli użytkownik pozwolił)
-        if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
-            const opcje = { body: tresc, tag: 'tarcza-' + url, data: { url: url }, icon: 'icon-192.png', badge: 'icon-192.png' };
-            if (navigator.serviceWorker) {
-                navigator.serviceWorker.getRegistration().then(function (r) {
-                    if (r) r.showNotification(tytul, opcje); else new Notification(tytul, opcje);
-                });
-            } else {
-                new Notification(tytul, opcje);
+        await powiadomienieSystemowe(tytul, tresc, url);
+    }
+
+    async function powiadomienieSystemowe(tytul, tresc, url) {
+        if (!('Notification' in window) || Notification.permission !== 'granted') return false;
+
+        const adres = new URL(url, document.baseURI).href;
+        const ikona = new URL('alerto-icon-192.png', document.baseURI).href;
+        const opcje = { body: tresc, tag: 'tarcza-' + url, data: { url: adres }, icon: ikona, badge: ikona };
+        try {
+            const rejestracja = await navigator.serviceWorker?.getRegistration();
+            if (rejestracja?.active) {
+                await rejestracja.showNotification(tytul, opcje);
+                return true;
             }
-        }
+        } catch { /* Gdy worker jest niedostępny, próbujemy powiadomienia z okna. */ }
+
+        try {
+            const powiadomienie = new Notification(tytul, opcje);
+            powiadomienie.onclick = () => {
+                window.focus();
+                window.location.assign(adres);
+                powiadomienie.close();
+            };
+            return true;
+        } catch { return false; }
     }
 
     function stanPowiadomien() {
@@ -547,6 +562,7 @@ window.tarcza = (function () {
         pobierzLokalizacje: pobierzLokalizacje,
         gps: gps,
         alarm: alarm,
+        powiadomienieSystemowe: powiadomienieSystemowe,
         stanPowiadomien: stanPowiadomien,
         prosOPowiadomienia: prosOPowiadomienia,
         media: media,

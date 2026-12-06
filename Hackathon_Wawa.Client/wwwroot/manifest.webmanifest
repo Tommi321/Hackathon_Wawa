@@ -1,6 +1,6 @@
 {
-  "name": "Tarcza – mapa zagrożeń",
-  "short_name": "Tarcza",
+  "name": "Alerto",
+  "short_name": "Alerto",
   "description": "Społeczna mapa zagrożeń dla pieszych: alerty w pobliżu, zgłoszenia weryfikowane przez mieszkańców i moderatorów. Działa także bez internetu.",
   "orientation": "portrait",
   "categories": ["utilities", "navigation"],
@@ -13,14 +13,16 @@
   "prefer_related_applications": false,
   "icons": [
     {
-      "src": "icon-512.png",
+      "src": "alerto-icon-512.png",
       "type": "image/png",
-      "sizes": "512x512"
+      "sizes": "512x512",
+      "purpose": "any maskable"
     },
     {
-      "src": "icon-192.png",
+      "src": "alerto-icon-192.png",
       "type": "image/png",
-      "sizes": "192x192"
+      "sizes": "192x192",
+      "purpose": "any maskable"
     }
   ]
 }
