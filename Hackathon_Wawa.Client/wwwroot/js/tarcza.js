@@ -617,6 +617,37 @@ window.tarcza = (function () {
         return document.documentElement.getAttribute('data-bs-theme') || 'light';
     }
 
+    // ---------- Instalacja aplikacji na telefonie (PWA) ----------
+    // Zdarzenie beforeinstallprompt łapie skrypt w index.html (window.tarczaInstalacja).
+    const instalacja = {
+        // 'zainstalowana' | 'dostepna' (Chrome/Edge/Samsung) | 'ios' (Safari: ręcznie "Do ekranu początkowego") | 'brak'
+        stan: function () {
+            const s = window.tarczaInstalacja || {};
+            const samodzielna = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+            if (samodzielna || s.zainstalowano) return 'zainstalowana';
+            if (s.zdarzenie) return 'dostepna';
+            const ios = /iphone|ipad|ipod/i.test(navigator.userAgent)
+                || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            return ios ? 'ios' : 'brak';
+        },
+        obserwuj: function (dotnet) {
+            if (!window.tarczaInstalacja) return;
+            window.tarczaInstalacja.sluchacze.push(function () {
+                dotnet.invokeMethodAsync('ZmianaInstalacji').catch(function () { });
+            });
+        },
+        zainstaluj: async function () {
+            const s = window.tarczaInstalacja;
+            if (!s || !s.zdarzenie) return 'brak';
+            const zdarzenie = s.zdarzenie;
+            s.zdarzenie = null;   // prompt() można wywołać tylko raz
+            zdarzenie.prompt();
+            const wybor = await zdarzenie.userChoice;
+            if (wybor.outcome === 'accepted') s.zainstalowano = true;
+            return wybor.outcome;
+        }
+    };
+
     return {
         pokazMape: pokazMape,
         ustawDane: ustawDane,
@@ -638,7 +669,8 @@ window.tarcza = (function () {
         sledzPolaczenie: sledzPolaczenie,
         ustawMotyw: ustawMotyw,
         pobierzMotyw: pobierzMotyw,
-        przewinDoBledu: przewinDoBledu
+        przewinDoBledu: przewinDoBledu,
+        instalacja: instalacja
     };
 })();
 

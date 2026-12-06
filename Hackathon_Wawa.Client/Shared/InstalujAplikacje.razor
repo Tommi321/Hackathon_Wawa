@@ -1,0 +1,78 @@
+@* Przycisk "Zainstaluj aplikację" (PWA). Android/Chrome/Edge/Samsung: systemowe okno instalacji.
+   iPhone/iPad (Safari nie ma takiego okna): krótka instrukcja "Udostępnij → Do ekranu początkowego".
+   Po instalacji (aplikacja uruchomiona z ekranu głównego) przycisk znika. *@
+@inject IJSRuntime JS
+@implements IDisposable
+
+@if (stan == "dostepna")
+{
+    <button type="button" class="przycisk-instalacji" @onclick="ZainstalujAsync">
+        <i class="bi bi-phone" aria-hidden="true"></i>
+        <span>Zainstaluj aplikację</span>
+    </button>
+}
+else if (stan == "ios")
+{
+    <details class="przycisk-instalacji instalacja-ios">
+        <summary>
+            <i class="bi bi-phone" aria-hidden="true"></i>
+            <span>Zainstaluj aplikację</span>
+        </summary>
+        <div class="instalacja-ios-tresc" role="note">
+            W Safari stuknij <i class="bi bi-box-arrow-up" aria-label="Udostępnij"></i> <strong>Udostępnij</strong>,
+            a potem <strong>Do ekranu początkowego</strong>. Tarcza otworzy się jak aplikacja – także bez internetu.
+        </div>
+    </details>
+}
+
+@code {
+    private string stan = "brak";
+    private DotNetObjectReference<InstalujAplikacje>? odwolanie;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            odwolanie = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("tarcza.instalacja.obserwuj", odwolanie);
+            await OdswiezAsync();
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    [JSInvokable]
+    public Task ZmianaInstalacji() => InvokeAsync(OdswiezAsync);
+
+    private async Task OdswiezAsync()
+    {
+        string nowy;
+        try
+        {
+            nowy = await JS.InvokeAsync<string>("tarcza.instalacja.stan");
+        }
+        catch (JSException)
+        {
+            return;
+        }
+        if (nowy == stan) return;
+        stan = nowy;
+        StateHasChanged();
+    }
+
+    private async Task ZainstalujAsync()
+    {
+        try
+        {
+            await JS.InvokeAsync<string>("tarcza.instalacja.zainstaluj");
+            await OdswiezAsync();
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    public void Dispose() => odwolanie?.Dispose();
+}

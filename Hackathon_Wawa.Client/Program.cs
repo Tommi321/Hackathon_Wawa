@@ -18,6 +18,17 @@ builder.RootComponents.Add<HeadOutlet>("head::after");
 // ------------------------------------------------------------
 var tryb = builder.Configuration["Dane:Tryb"] ?? "Fake";
 
+// Aplikacja na telefonie: API serwuje opublikowanego klienta (Pwa:WebRoot), a telefon wchodzi np. przez
+// Tailscale (https://komputer.<tailnet>.ts.net). "localhost" z konfiguracji oznaczałby wtedy sam telefon,
+// więc API wołamy pod adresem strony (to samo źródło – bez CORS). Lokalnie (localhost) nic się nie zmienia.
+var adresStrony = new Uri(builder.HostEnvironment.BaseAddress);
+foreach (var klucz in new[] { "Dane:AdresApi", "Korytarz:AdresApi" })
+{
+    if (!adresStrony.IsLoopback
+        && Uri.TryCreate(builder.Configuration[klucz], UriKind.Absolute, out var adres) && adres.IsLoopback)
+        builder.Configuration[klucz] = adresStrony.GetLeftPart(UriPartial.Authority) + "/";
+}
+
 builder.Services.AddScoped<PamiecLokalna>();
 builder.Services.AddScoped<Tozsamosc>();
 
