@@ -15,7 +15,17 @@ public class SqliteReportService(ReportDbContext db) : IReportService
         new() { Id = 3, Name = "Utrudnienia drogowe", IconKey = "roadblock", DefaultTtlMinutes = 120, HazardKind = "Statyczne", DefaultRadiusM = 80 },
         new() { Id = 4, Name = "Zagrożenie pogodowe", IconKey = "storm", DefaultTtlMinutes = 180, HazardKind = "Brak", DefaultRadiusM = 1000 },
         new() { Id = 5, Name = "Wyciek chemiczny / gaz", IconKey = "chemical", DefaultTtlMinutes = 180, HazardKind = "Chemiczne", DefaultRadiusM = 300 },
-        new() { Id = 6, Name = "Zalany wiadukt / podtopienie", IconKey = "flood", DefaultTtlMinutes = 240, HazardKind = "Zalanie", DefaultRadiusM = 120 }
+        new() { Id = 6, Name = "Zalany wiadukt / podtopienie", IconKey = "flood", DefaultTtlMinutes = 240, HazardKind = "Zalanie", DefaultRadiusM = 120 },
+        new() { Id = 7, Name = "Awaria prądu", IconKey = "lightning-charge", DefaultTtlMinutes = 180, HazardKind = "Brak", DefaultRadiusM = 200 },
+        new() { Id = 8, Name = "Awaria wodociągu / brak wody", IconKey = "droplet", DefaultTtlMinutes = 180, HazardKind = "Brak", DefaultRadiusM = 150 },
+        new() { Id = 9, Name = "Przewrócone drzewo / gałąź", IconKey = "tree", DefaultTtlMinutes = 120, HazardKind = "Statyczne", DefaultRadiusM = 50 },
+        new() { Id = 10, Name = "Uszkodzenie budynku / zawalenie", IconKey = "building-exclamation", DefaultTtlMinutes = 240, HazardKind = "Statyczne", DefaultRadiusM = 120 },
+        new() { Id = 11, Name = "Uszkodzona nawierzchnia", IconKey = "sign-stop", DefaultTtlMinutes = 240, HazardKind = "Statyczne", DefaultRadiusM = 40 },
+        new() { Id = 12, Name = "Awaria oświetlenia ulicznego", IconKey = "lightbulb-off", DefaultTtlMinutes = 240, HazardKind = "Brak", DefaultRadiusM = 80 },
+        new() { Id = 13, Name = "Zanieczyszczenie terenu", IconKey = "trash3", DefaultTtlMinutes = 240, HazardKind = "Brak", DefaultRadiusM = 80 },
+        new() { Id = 14, Name = "Awaria komunikacji miejskiej", IconKey = "bus-front", DefaultTtlMinutes = 120, HazardKind = "Brak", DefaultRadiusM = 120 },
+        new() { Id = 15, Name = "Strzelanina", IconKey = "exclamation-octagon-fill", DefaultTtlMinutes = 60, HazardKind = "Statyczne", DefaultRadiusM = 150 },
+        new() { Id = 16, Name = "Podejrzane zachowanie", IconKey = "person-exclamation", DefaultTtlMinutes = 45, HazardKind = "Brak", DefaultRadiusM = 50 }
     ];
 
     public Task<List<CategoryDto>> GetCategoriesAsync() => Task.FromResult(Categories.ToList());
@@ -38,7 +48,7 @@ public class SqliteReportService(ReportDbContext db) : IReportService
     public bool IsReportCategory(int categoryId) => Categories.Any(category => category.Id == categoryId);
 
     public async Task<StoredReport?> CreateAsync(Guid publicId, CreateReportRequest request, int? authorId = null,
-        bool limitUnverified = false)
+        bool limitUnverified = false, ReportDetails? details = null)
     {
         var category = Categories.Find(category => category.Id == request.CategoryId);
         if (category is null)
@@ -46,11 +56,14 @@ public class SqliteReportService(ReportDbContext db) : IReportService
 
         var now = DateTime.UtcNow;
         var expires = now.AddMinutes(category.DefaultTtlMinutes);
+        var observedAt = details?.ObservedAt is { } observation && observation < now ? observation : now;
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO StoredReports (PublicId, AuthorId, CategoryId, Latitude, Longitude, Description, PhotoUrl,
-                CreatedAt, UpdatedAt, ExpiresAt, ConfirmationsCount, DenialsCount)
+                CreatedAt, UpdatedAt, ExpiresAt, ConfirmationsCount, DenialsCount,
+                Adres, DokladnoscM, AssessmentScale, ZagrozenieZycia, ObservedAt)
             SELECT {publicId}, {authorId}, {request.CategoryId}, {request.Latitude}, {request.Longitude},
-                {request.Description}, {request.PhotoUrl}, {now}, {now}, {expires}, 1, 0
+                {request.Description}, {request.PhotoUrl}, {now}, {now}, {expires}, 1, 0,
+                {details?.Address}, {details?.Accuracy}, {details?.Scale}, {details?.LifeDanger}, {observedAt}
             WHERE NOT {limitUnverified} OR
                 (SELECT COUNT(*) FROM StoredReports WHERE AuthorId = {authorId}) < {UnverifiedReportLimit}
             ON CONFLICT (PublicId) DO NOTHING
@@ -58,6 +71,8 @@ public class SqliteReportService(ReportDbContext db) : IReportService
 
         return await db.StoredReports.AsNoTracking().SingleOrDefaultAsync(report => report.PublicId == publicId);
     }
+
+    public sealed record ReportDetails(string? Address, int? Accuracy, string Scale, string LifeDanger, DateTime? ObservedAt);
 
     public async Task<ReportDto?> VoteAsync(Guid reportId, bool isConfirmed)
     {

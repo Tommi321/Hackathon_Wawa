@@ -9,6 +9,10 @@ public class StoredReport
     public double Latitude { get; set; }
     public double Longitude { get; set; }
     public string Description { get; set; } = "";
+    public string? Adres { get; set; }
+    public int? DokladnoscM { get; set; }
+    public string? ZagrozenieZycia { get; set; }
+    public DateTime? ObservedAt { get; set; }
     public string? PhotoUrl { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }

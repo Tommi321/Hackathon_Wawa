@@ -143,10 +143,8 @@ if (clientIndex is not null && !File.Exists(clientIndex))
     throw new InvalidOperationException("Pwa:WebRoot musi wskazywać katalog wwwroot opublikowanego klienta.");
 
 var app = builder.Build();
-// Inicjalizacja schematu wyłącznie w Development po włączeniu opcji.
-// Opcja przeznaczona dla osobnej lokalnej bazy demonstracyjnej.
-if (app.Environment.IsDevelopment() &&
-    app.Configuration.GetValue<bool>("Database:InitializeSchema"))
+// Uruchamiaj migracje, gdy konfiguracja danej instancji na to zezwala.
+if (app.Configuration.GetValue<bool>("Database:InitializeSchema"))
 {
     using var scope = app.Services.CreateScope();
     scope.ServiceProvider.GetRequiredService<ReportDbContext>().Database.Migrate();
@@ -195,6 +193,19 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapGet("/api/health", async (ReportDbContext reports, AppDbContext users, CancellationToken cancellationToken) =>
+{
+    try
+    {
+        await reports.StoredReports.AnyAsync(cancellationToken);
+        await users.Users.AnyAsync(cancellationToken);
+        return Results.Ok(new { status = "ok" });
+    }
+    catch (System.Data.Common.DbException)
+    {
+        return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+    }
+});
 if (clientIndex is not null)
 {
     app.MapFallback((HttpContext context) => context.Request.Path.StartsWithSegments("/api")

@@ -1,4 +1,7 @@
 using System.ComponentModel.DataAnnotations;
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json.Serialization;
 using Hackathon_Wawa.Api.Data;
 using Hackathon_Wawa.Api.Models;
@@ -15,6 +18,8 @@ namespace Hackathon_Wawa.Api.Controllers;
 [Route("api/zgloszenia")]
 public class ClientReportsController(ReportDbContext db, SqliteReportService reports, AppDbContext users, ICurrentUserService currentUser, IConfiguration configuration) : ControllerBase
 {
+    private const string GuestCookie = "tarcza-guest";
+
     [HttpGet("/api/kategorie")]
     public async Task<IActionResult> Categories()
     {
@@ -25,13 +30,15 @@ public class ClientReportsController(ReportDbContext db, SqliteReportService rep
             Nazwa = category.Name,
             Ikona = category.Id switch
             {
+                1 => "bi-car-front",
                 2 => "bi-fire",
                 3 => "bi-cone-striped",
                 4 => "bi-cloud-lightning",
                 5 => "bi-exclamation-diamond",
                 6 => "bi-water",
-                _ => "bi-exclamation-triangle"
+                _ => "bi-" + category.IconKey
             },
+            WagaBazowa = category.Id == 15 ? 15 : 3,
             CzasWaznosciMin = category.DefaultTtlMinutes,
             Zagrozenie = category.HazardKind,
             PromienStrefyM = category.DefaultRadiusM
@@ -60,7 +67,7 @@ public class ClientReportsController(ReportDbContext db, SqliteReportService rep
         if (report is null)
             return NotFound();
 
-        var authorId = await GetViewerIdAsync();
+        var authorId = await GetReportAuthorIdAsync();
         var moderator = IsModerator();
         var privateAccess = moderator || authorId != 0 && report.AuthorId == authorId;
         var images = await db.StoredReportImages.AsNoTracking().Where(image => image.ReportId == id &&
@@ -71,7 +78,18 @@ public class ClientReportsController(ReportDbContext db, SqliteReportService rep
         return Ok(ToClientReport(report, images.Select(image => ToClientImage(image, report.AuthorId ?? 0)), votes, authorId));
     }
 
-    [Authorize]
+    [AllowAnonymous]
+    [HttpGet("limit-goscia")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> GuestLimit(CancellationToken cancellationToken)
+    {
+        var guestId = GetGuestAuthorId(create: true);
+        var used = await db.StoredReports.CountAsync(report => report.AuthorId == guestId, cancellationToken);
+        var limit = SqliteReportService.UnverifiedReportLimit;
+        return Ok(new { Limit = limit, Pozostalo = Math.Max(0, limit - used) });
+    }
+
+    [AllowAnonymous]
     [HttpPost]
     public async Task<IActionResult> Create(ClientReportRequest request)
     {
@@ -80,12 +98,28 @@ public class ClientReportsController(ReportDbContext db, SqliteReportService rep
         if (!reports.IsReportCategory(request.KategoriaId))
             return BadRequest("Nieprawidłowa kategoria.");
 
-        var user = await users.Users.AsNoTracking().SingleOrDefaultAsync(item => item.UserId == currentUser.UserId);
-        if (user is null)
-            return Unauthorized();
-        var authorId = await ClientAccountController.GetIdAsync(users, currentUser.UserId);
-        if (authorId == 0)
-            return Unauthorized();
+        int authorId;
+        var guest = User.Identity?.IsAuthenticated != true;
+        var limited = guest;
+        if (guest)
+        {
+            if (Request.Headers.ContainsKey("Authorization"))
+                return Unauthorized();
+            authorId = GetGuestAuthorId(create: true);
+        }
+        else
+        {
+            var user = await users.Users.AsNoTracking().SingleOrDefaultAsync(item => item.UserId == currentUser.UserId);
+            if (user is null)
+                return Unauthorized();
+            authorId = await ClientAccountController.GetIdAsync(users, currentUser.UserId);
+            if (authorId <= 0)
+                return Unauthorized();
+            limited = !user.HasVerifiedIdentity;
+        }
+
+        if (!Enum.IsDefined(request.Skala) || !Enum.IsDefined(request.ZagrozenieZycia))
+            return BadRequest("Nieprawidłowa skala lub informacja o zagrożeniu życia.");
 
         var report = await reports.CreateAsync(request.IdLokalne, new CreateReportRequest
         {
@@ -93,14 +127,38 @@ public class ClientReportsController(ReportDbContext db, SqliteReportService rep
             Latitude = request.Lat,
             Longitude = request.Lng,
             Description = request.Opis
-        }, authorId, limitUnverified: !user.HasVerifiedIdentity);
+        }, authorId, limitUnverified: limited, details: new(
+            request.Adres?.Trim(), request.DokladnoscM, request.Skala.ToString(),
+            request.ZagrozenieZycia.ToString(), request.DataObserwacji?.UtcDateTime));
 
         if (report is not null && report.AuthorId != authorId)
             return Conflict("Identyfikator zgłoszenia jest już używany.");
 
         return report is null
-            ? Conflict("Wykorzystano limit 3 zgłoszeń bez weryfikacji tożsamości.")
+            ? Conflict(guest ? "Wykorzystano limit 3 zgłoszeń gościnnych. Zaloguj się, aby zgłosić kolejne zdarzenie."
+                : "Wykorzystano limit 3 zgłoszeń bez weryfikacji tożsamości.")
             : CreatedAtAction(nameof(Get), new { id = report.Id }, new { Zgloszenie = ToClientReport(report) });
+    }
+
+    private int GetGuestAuthorId(bool create = false)
+    {
+        if (!Guid.TryParseExact(Request.Cookies[GuestCookie], "N", out var guest) || guest == Guid.Empty)
+        {
+            if (!create) return 0;
+            guest = Guid.NewGuid();
+            Response.Cookies.Append(GuestCookie, guest.ToString("N"), new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = Request.IsHttps,
+                SameSite = SameSiteMode.Lax,
+                Path = Request.PathBase.Add("/api/zgloszenia").Value,
+                MaxAge = TimeSpan.FromDays(365)
+            });
+        }
+
+        var key = Encoding.UTF8.GetBytes(configuration["Jwt:Key"]!);
+        var hash = HMACSHA256.HashData(key, guest.ToByteArray());
+        return BinaryPrimitives.ReadInt32LittleEndian(hash) | int.MinValue;
     }
 
     [Authorize("VerifiedOnly")]
@@ -184,7 +242,7 @@ public class ClientReportsController(ReportDbContext db, SqliteReportService rep
         return NoContent();
     }
 
-    [Authorize]
+    [AllowAnonymous]
     [HttpPost("{id:int}/media")]
     [RequestSizeLimit(6 * 1024 * 1024)]
     public async Task<IActionResult> UploadImage(int id, [FromQuery] Guid idLokalne,
@@ -197,7 +255,9 @@ public class ClientReportsController(ReportDbContext db, SqliteReportService rep
         if (report is null)
             return NotFound();
 
-        var authorId = await ClientAccountController.GetIdAsync(users, currentUser.UserId);
+        if (User.Identity?.IsAuthenticated != true && Request.Headers.ContainsKey("Authorization"))
+            return Unauthorized();
+        var authorId = await GetReportAuthorIdAsync();
         if (authorId == 0 || report.AuthorId != authorId)
             return Forbid();
 
@@ -206,6 +266,9 @@ public class ClientReportsController(ReportDbContext db, SqliteReportService rep
             image.ReportId == id && image.OperationId == idLokalne);
         if (image is null)
         {
+            if (await db.StoredReportImages.CountAsync(item => item.ReportId == id) >= 3)
+                return Conflict("Do zgłoszenia można dodać maksymalnie 3 zdjęcia.");
+
             string url;
             try
             {
@@ -423,12 +486,15 @@ public class ClientReportsController(ReportDbContext db, SqliteReportService rep
             ? ClientAccountController.GetIdAsync(users, currentUser.UserId)
             : Task.FromResult(0);
 
+    private Task<int> GetReportAuthorIdAsync() =>
+        User.Identity?.IsAuthenticated == true ? GetViewerIdAsync() : Task.FromResult(GetGuestAuthorId());
+
     private object ToClientImage(StoredReportImage image, int authorId) => new
     {
         image.Id,
         ZgloszenieId = image.ReportId,
         IdLokalne = image.OperationId,
-        AutorId = authorId,
+        AutorId = Math.Max(0, authorId),
         Typ = "Zdjecie",
         Url = $"{Request.Scheme}://{Request.Host}{Request.PathBase}{image.Url}",
         RozmiarB = image.Size,
@@ -440,18 +506,20 @@ public class ClientReportsController(ReportDbContext db, SqliteReportService rep
     {
         report.Id,
         IdLokalne = report.PublicId,
-        AutorId = report.AuthorId ?? 0,
+        AutorId = Math.Max(0, report.AuthorId ?? 0),
         KategoriaId = report.CategoryId,
-        PromienM = 50,
         Status = report.StatusAt(DateTime.UtcNow),
         Decyzja = report.ModerationStatus,
         Skala = report.AssessmentScale ?? "NieWiem",
         OcenaWplywu = report.AssessmentImpact,
         OcenaTrendu = report.AssessmentTrend,
         Opis = report.Description,
+        report.Adres,
+        report.DokladnoscM,
+        ZagrozenieZycia = report.ZagrozenieZycia ?? "NieWiem",
         Lat = report.Latitude,
         Lng = report.Longitude,
-        DataObserwacji = DateTime.SpecifyKind(report.CreatedAt, DateTimeKind.Utc),
+        DataObserwacji = DateTime.SpecifyKind(report.ObservedAt ?? report.CreatedAt, DateTimeKind.Utc),
         DataOdebrania = DateTime.SpecifyKind(report.CreatedAt, DateTimeKind.Utc),
         DataAktualizacji = DateTime.SpecifyKind(report.UpdatedAt, DateTimeKind.Utc),
         WygasaO = DateTime.SpecifyKind(report.ExpiresAt, DateTimeKind.Utc),
@@ -474,7 +542,15 @@ public class ClientReportsController(ReportDbContext db, SqliteReportService rep
 
     public record ClientReportRequest(
         Guid IdLokalne, int KategoriaId, [Range(-90, 90)] double Lat,
-        [Range(-180, 180)] double Lng, [StringLength(500)] string Opis);
+        [Range(-180, 180)] double Lng, [StringLength(500)] string Opis,
+        [StringLength(120)] string? Adres, [Range(0, int.MaxValue)] int? DokladnoscM,
+        ReportScale Skala, LifeDanger ZagrozenieZycia, DateTimeOffset? DataObserwacji);
+
+    [JsonConverter(typeof(JsonStringEnumConverter<ReportScale>))]
+    public enum ReportScale { NieWiem, Punktowa, Lokalna, WiekszyObszar, Rozlegla, BardzoDuza }
+
+    [JsonConverter(typeof(JsonStringEnumConverter<LifeDanger>))]
+    public enum LifeDanger { NieWiem, Tak, Nie }
     public record ClientVoteRequest(Guid IdLokalne, bool CzyPotwierdza);
     public record ClientAbuseRequest(Guid IdLokalne, AbuseReason Powod, [StringLength(300)] string? Opis, int? MediaId);
 

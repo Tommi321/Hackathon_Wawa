@@ -8,9 +8,21 @@ namespace Hackathon_Wawa.Api.Corridor;
 
 public sealed class CorridorPlaceSearch(HttpClient http, IConfiguration config, IMemoryCache cache)
 {
+    private static readonly CorridorPoi[] WarsawStations =
+    [
+        new("warszawa-wschodnia", "Warszawa Wschodnia", "place", new(52.2529, 21.0529)),
+        new("warszawa-centralna", "Warszawa Centralna", "place", new(52.2289, 21.0037)),
+        new("warszawa-zachodnia", "Warszawa Zachodnia", "place", new(52.2202, 20.9664))
+    ];
+
+    private static bool Matches(string name, string query) =>
+        CultureInfo.GetCultureInfo("pl-PL").CompareInfo.IndexOf(name, query,
+            CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0;
+
     public async Task<List<CorridorPoi>> SearchAsync(string query, JsonElement pack, CancellationToken cancellationToken)
     {
-        var matches = new List<CorridorPoi>();
+        var matches = WarsawStations.Where(place => Matches(place.Name, query) &&
+            CorridorMapData.Contains(pack, place.Location)).ToList();
         foreach (var layer in new[] { "poi", "map" })
         {
             foreach (var feature in pack.GetProperty(layer).GetProperty("features").EnumerateArray())
@@ -18,8 +30,7 @@ public sealed class CorridorPlaceSearch(HttpClient http, IConfiguration config, 
                 var geometry = feature.GetProperty("geometry");
                 var name = feature.GetProperty("properties").GetProperty("name").GetString();
                 if (geometry.GetProperty("type").GetString() != "Point" || name is null ||
-                    CultureInfo.GetCultureInfo("pl-PL").CompareInfo.IndexOf(name, query,
-                        CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) < 0)
+                    !Matches(name, query))
                     continue;
 
                 var location = GeoPoint.Read(geometry.GetProperty("coordinates"));
@@ -28,7 +39,8 @@ public sealed class CorridorPlaceSearch(HttpClient http, IConfiguration config, 
             }
         }
 
-        if (query.Length < 3 || !Uri.TryCreate(config["Corridor:PhotonSearchUrl"], UriKind.Absolute, out var endpoint) ||
+        if (matches.Any(place => place.Name.Equals(query, StringComparison.OrdinalIgnoreCase)) ||
+            query.Length < 3 || !Uri.TryCreate(config["Corridor:PhotonSearchUrl"], UriKind.Absolute, out var endpoint) ||
             !(endpoint.Scheme == "https" || endpoint.Scheme == "http" && endpoint.IsLoopback))
             return matches.Take(5).ToList();
 
