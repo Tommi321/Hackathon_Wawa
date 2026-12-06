@@ -1,0 +1,229 @@
+/* ---------- Radar rozchodzenia się kryzysu ---------- */
+/* Kolory stożków: 15 min czerwony, 30 min pomarańczowy, 60 min żółty (te same w tarcza.js) */
+:root {
+    --radar-15: #E03131;
+    --radar-30: #F76707;
+    --radar-60: #F2B300;
+}
+
+/* Wyprzedzający alert ewakuacyjny (tylko dla osób w stożku) */
+.alert-radaru {
+    position: sticky;
+    top: .75rem;
+    z-index: 1060;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+    padding: .95rem 1.1rem;
+    border-radius: 16px;
+    border: 2px solid var(--radar-30);
+    border-left-width: 8px;
+    background: color-mix(in srgb, var(--radar-30) 10%, var(--t-powierzchnia));
+    box-shadow: var(--t-cien);
+    animation: wjazd .25s ease-out;
+}
+
+.alert-radaru.pilny {
+    border-color: var(--radar-15);
+    background: color-mix(in srgb, var(--radar-15) 11%, var(--t-powierzchnia));
+}
+
+.alert-radaru-czas {
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    width: 4.6rem;
+    height: 4.6rem;
+    border-radius: 50%;
+    background: var(--radar-30);
+    color: #fff;
+    line-height: 1;
+    text-align: center;
+}
+
+.alert-radaru.pilny .alert-radaru-czas { background: var(--radar-15); animation: radar-puls 1.6s ease-in-out infinite; }
+.alert-radaru-czas strong { font-size: 1.6rem; font-weight: 800; }
+.alert-radaru-czas span { font-size: .78rem; font-weight: 700; margin-top: -.6rem; }
+
+.alert-radaru-tresc { flex: 1; display: grid; gap: .2rem; min-width: 0; }
+.alert-radaru-tresc strong { font-size: 1.08rem; }
+.alert-radaru-tresc small { color: var(--t-tusz-cichy); font-size: .78rem; }
+
+.alert-radaru-etykieta {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    font-size: .74rem;
+    font-weight: 800;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--radar-15);
+}
+
+.alert-radaru-akcje { display: flex; flex-direction: column; gap: .35rem; flex-shrink: 0; }
+
+.alert-radaru-trasa {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .45rem;
+    padding: .65rem 1.1rem;
+    border-radius: 999px;
+    background: var(--radar-15);
+    color: #fff;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.alert-radaru-trasa:hover { background: #C92A2A; color: #fff; }
+
+.radar-demo {
+    display: inline-block;
+    padding: .05rem .4rem;
+    border-radius: 6px;
+    background: var(--t-tusz);
+    color: var(--t-powierzchnia);
+    font-size: .66rem;
+    font-weight: 800;
+    letter-spacing: .06em;
+    vertical-align: middle;
+}
+
+@keyframes radar-puls {
+    0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--radar-15) 55%, transparent); }
+    50% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--radar-15) 0%, transparent); }
+}
+
+/* Dyskretny przycisk trybu demo w nagłówku mapy */
+.dashboard-map-tools { display: inline-flex; align-items: center; gap: .45rem; flex-wrap: wrap; justify-content: flex-end; }
+
+.radar-przycisk-demo {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    padding: .23rem .6rem;
+    border-radius: 8px;
+    border: 1px dashed var(--t-linia);
+    background: transparent;
+    color: var(--t-tusz-cichy);
+    font-size: .76rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.radar-przycisk-demo:hover { color: var(--t-tusz); border-color: var(--t-tusz-cichy); }
+.radar-przycisk-demo.aktywny { border-style: solid; border-color: var(--radar-15); color: var(--radar-15); }
+
+/* Karta radaru pod mapą */
+.radar-panel {
+    margin: .85rem 1rem 0;
+    padding: .85rem 1rem;
+    border-radius: 14px;
+    border: 1px solid var(--t-linia);
+    background: var(--t-powierzchnia);
+    display: grid;
+    gap: .7rem;
+}
+
+.radar-panel-naglowek { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; }
+.radar-panel-naglowek > div:nth-child(2) { display: grid; flex: 1; min-width: 12rem; }
+.radar-panel-naglowek small { color: var(--t-tusz-cichy); font-size: .78rem; }
+
+.radar-panel-ikona {
+    display: grid;
+    place-items: center;
+    width: 2.2rem;
+    height: 2.2rem;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--radar-15) 14%, transparent);
+    color: var(--radar-15);
+    font-size: 1.1rem;
+}
+
+.radar-legenda { display: inline-flex; gap: .6rem; font-size: .76rem; color: var(--t-tusz-cichy); }
+.radar-legenda span::before {
+    content: "";
+    display: inline-block;
+    width: .8rem;
+    height: .8rem;
+    margin-right: .3rem;
+    border-radius: 3px;
+    vertical-align: -.1rem;
+}
+.radar-legenda .r15::before { background: color-mix(in srgb, var(--radar-15) 60%, transparent); border: 1px solid var(--radar-15); }
+.radar-legenda .r30::before { background: color-mix(in srgb, var(--radar-30) 50%, transparent); border: 1px solid var(--radar-30); }
+.radar-legenda .r60::before { background: color-mix(in srgb, var(--radar-60) 45%, transparent); border: 1px solid var(--radar-60); }
+
+.radar-zjawisko { border-top: 1px solid var(--t-linia); padding-top: .6rem; }
+.radar-zjawisko-gora { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.radar-kurs { display: inline-flex; align-items: center; gap: .3rem; font-weight: 600; }
+.radar-kurs i { display: inline-block; color: var(--radar-15); }
+.radar-pewnosc { margin-left: auto; color: var(--t-tusz-cichy); font-size: .82rem; }
+.radar-zjawisko ul { margin: .35rem 0 0; padding-left: 1.1rem; font-size: .84rem; color: var(--t-tusz-cichy); display: grid; gap: .1rem; }
+
+.radar-geofencing { margin: 0; font-size: .86rem; display: flex; align-items: center; gap: .45rem; }
+.radar-geofencing i { color: var(--radar-15); }
+.radar-geofencing.bezpiecznie i { color: var(--t-ok); }
+
+/* Elementy mapy (Leaflet) */
+.radar-grot {
+    width: 26px;
+    height: 26px;
+    display: grid;
+    place-items: center;
+}
+
+.radar-grot::before {
+    content: "";
+    border-left: 10px solid transparent;
+    border-right: 10px solid transparent;
+    border-bottom: 20px solid #1A1D21;
+    filter: drop-shadow(0 0 2px #fff);
+}
+
+.radar-czolo {
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--radar-15);
+    color: #fff;
+    border: 2px solid #fff;
+    box-shadow: 0 0 0 0 rgba(224, 49, 49, .55);
+    animation: radar-puls 1.6s ease-in-out infinite;
+}
+
+.radar-odczyt {
+    width: 22px;
+    height: 22px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: #343A40;
+    color: #fff;
+    border: 2px solid #fff;
+    font-size: .72rem;
+    font-weight: 800;
+}
+
+.dymek-radar .radar-uzasadnienie { padding-left: 1rem; list-style: disc; font-size: .8rem; }
+.dymek-radar .radar-uzasadnienie li { margin: .1rem 0; }
+.radar-horyzonty { display: flex; gap: .6rem; font-size: .76rem; margin: .3rem 0; }
+.radar-horyzonty i { display: inline-block; width: .75rem; height: .75rem; border-radius: 3px; margin-right: .25rem; vertical-align: -.1rem; opacity: .75; }
+
+@media (max-width: 720px) {
+    .alert-radaru { flex-wrap: wrap; }
+    .alert-radaru-czas { width: 3.6rem; height: 3.6rem; }
+    .alert-radaru-tresc { flex-basis: calc(100% - 5rem); }
+    .alert-radaru-akcje { flex-direction: row; width: 100%; }
+    .alert-radaru-akcje > * { flex: 1; justify-content: center; }
+    .radar-pewnosc { margin-left: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .alert-radaru, .alert-radaru-czas, .radar-czolo { animation: none !important; }
+}

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using Tarcza;
 using Tarcza.Services;
 using Tarcza.Services.Korytarz;
+using Tarcza.Services.Radar;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
@@ -42,5 +43,8 @@ builder.Services.AddScoped<MediaLokalne>();
 builder.Services.AddScoped<PogodaService>();
 builder.Services.AddScoped<PunktyOfflineService>();
 builder.Services.AddScoped<KorytarzService>();
+
+// "Radar rozchodzenia się kryzysu": korelacja zgłoszeń, stożki predykcji i wyprzedzające alerty ("Radar")
+builder.Services.AddScoped<RadarService>();
 
 await builder.Build().RunAsync();

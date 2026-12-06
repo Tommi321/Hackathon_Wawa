@@ -15,6 +15,11 @@
     <PackageReference Include="Microsoft.AspNetCore.Components.Gateway" Version="11.0.0" PrivateAssets="all" />
   </ItemGroup>
 
+  <!-- Wspólny silnik "Radaru rozchodzenia się kryzysu" (ten sam kod liczy w przeglądarce offline i w API) -->
+  <ItemGroup>
+    <ProjectReference Include="..\Hackathon_Wawa.Shared\Hackathon_Wawa.Shared.csproj" />
+  </ItemGroup>
+
   <ItemGroup>
     <ServiceWorker Include="wwwroot\service-worker.js" PublishedContent="wwwroot\service-worker.published.js" />
   </ItemGroup>

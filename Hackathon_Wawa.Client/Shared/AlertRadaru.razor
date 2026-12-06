@@ -1,0 +1,69 @@
+@* WYPRZEDZAJĄCY ALERT EWAKUACYJNY (Radar rozchodzenia się kryzysu).
+   Pokazujemy go WYŁĄCZNIE, gdy Twoja lokalizacja leży w stożku predykcji (point-in-polygon w RadarService):
+   przewidywany czas dotarcia, kierunek ucieczki w poprzek ruchu i trasa poza stożek ("Bezpieczny korytarz").
+   Liczone w telefonie – działa też bez internetu. *@
+@inject RadarService Radar
+@inject NavigationManager Nav
+@implements IDisposable
+
+@if (Radar.AlertWidoczny && Radar.Alert is { } a)
+{
+    var pilny = a.MinutyDoDotarcia <= 15;
+    <section class="alert-radaru @(pilny ? "pilny" : "")" role="alert" aria-live="assertive" aria-labelledby="alert-radaru-tytul">
+        <div class="alert-radaru-czas" aria-hidden="true">
+            @if (a.MinutyDoDotarcia == 0)
+            {
+                <strong>TERAZ</strong>
+            }
+            else
+            {
+                <strong>@a.MinutyDoDotarcia</strong><span>min</span>
+            }
+        </div>
+        <div class="alert-radaru-tresc">
+            <span class="alert-radaru-etykieta">
+                <i class="bi bi-radar" aria-hidden="true"></i> Wyprzedzający alert ewakuacyjny
+                @if (a.Zjawisko.Symulowane)
+                {
+                    <span class="radar-demo">DEMO</span>
+                }
+            </span>
+            <strong id="alert-radaru-tytul">@RadarService.Tytul(a)</strong>
+            <span>@RadarService.Tresc(a)</span>
+            <small>
+                Prognoza z @a.Zjawisko.Odczyty.Count zgłoszeń mieszkańców · pewność @((int)Math.Round(a.Zjawisko.Pewnosc * 100))% · jesteś w stożku @a.Stozek min.
+                Nie zastępuje komunikatów służb – słuchaj RCB, w zagrożeniu życia dzwoń <a href="tel:112">112</a>.
+            </small>
+        </div>
+        <div class="alert-radaru-akcje">
+            <a class="alert-radaru-trasa" href="@($"korytarz?ucieczka=1&t={DateTime.UtcNow.Ticks}")">
+                <i class="bi bi-signpost-split" aria-hidden="true"></i> Wyznacz trasę ucieczki
+            </a>
+            @if (!NaMapie)
+            {
+                <a class="btn-t-jasny" href="">Pokaż na mapie</a>
+            }
+            <button type="button" class="btn-t-jasny" @onclick="Radar.ZamknijAlert">Rozumiem</button>
+        </div>
+    </section>
+}
+
+@code {
+    private bool NaMapie => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Length == 0;
+
+    protected override void OnInitialized()
+    {
+        Radar.Zmiana += Odswiez;
+        Nav.LocationChanged += ZmianaStrony;
+    }
+
+    private void ZmianaStrony(object? s, LocationChangedEventArgs e) => Odswiez();
+
+    private void Odswiez() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Radar.Zmiana -= Odswiez;
+        Nav.LocationChanged -= ZmianaStrony;
+    }
+}

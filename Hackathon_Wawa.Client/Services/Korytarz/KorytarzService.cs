@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.JSInterop;
+using Tarcza.Services.Radar;
 using Tarcza.Wspolne.Logika;
 using Tarcza.Wspolne.Logika.Korytarz;
 using Tarcza.Wspolne.Modele;
@@ -32,6 +33,7 @@ public sealed class KorytarzService : IDisposable
     private readonly PogodaService pogoda;
     private readonly PunktyOfflineService punkty;
     private readonly IJSRuntime js;
+    private readonly RadarService radar;
     private readonly HttpClient? api;   // null = brak backendu (tryb Fake) – tylko trasy offline
 
     private Timer? zegar;
@@ -42,9 +44,10 @@ public sealed class KorytarzService : IDisposable
     private PunktGeo? ostatniaPozycja;
     private DateTime ostatniePrzeliczenie = DateTime.MinValue;
     private HashSet<string> znaneStrefyTrasy = new();
+    private string? podpisRadaru;
 
     public KorytarzService(Ocenianie ocenianie, KolejkaOfflineService kolejka, AlertyService alerty,
-        PogodaService pogoda, PunktyOfflineService punkty, IJSRuntime js, IConfiguration konfiguracja)
+        PogodaService pogoda, PunktyOfflineService punkty, IJSRuntime js, IConfiguration konfiguracja, RadarService radar)
     {
         this.ocenianie = ocenianie;
         this.kolejka = kolejka;
@@ -52,6 +55,7 @@ public sealed class KorytarzService : IDisposable
         this.pogoda = pogoda;
         this.punkty = punkty;
         this.js = js;
+        this.radar = radar;
 
         var adres = konfiguracja["Korytarz:AdresApi"];
         if (string.IsNullOrWhiteSpace(adres) && konfiguracja["Dane:Tryb"] == "Api")
@@ -62,6 +66,7 @@ public sealed class KorytarzService : IDisposable
         ocenianie.Odswiezono += PoOdswiezeniuZgloszen;
         kolejka.Zmiana += PoZmianieKolejki;
         alerty.Zmiana += PoZmianiePozycji;
+        radar.Zmiana += PoZmianieRadaru;
     }
 
     // ---------- Stan dla UI ----------
@@ -404,6 +409,9 @@ public sealed class KorytarzService : IDisposable
             if (strefa is not null) lista.Add(strefa with { Opis = strefa.Opis + " Twoje zgłoszenie – czeka na wysłanie." });
         }
 
+        // Radar rozchodzenia się kryzysu: omijamy też obszar, do którego zjawisko dotrze w ciągu godziny
+        lista.AddRange(radar.StrefyDoOminiecia());
+
         Strefy = lista;
     }
 
@@ -494,6 +502,15 @@ public sealed class KorytarzService : IDisposable
         if (aktywny || Trasa is not null || zmianaPolaczenia) _ = PrzeliczBezpiecznieAsync();
     }
 
+    // Nowa prognoza radaru (np. stożek przesunął się albo pojawiło się nowe zjawisko)
+    private void PoZmianieRadaru()
+    {
+        var podpis = string.Join(';', radar.Zjawiska.Select(z => $"{z.Id}:{z.Najwiekszy.SrodekCzola.Lat:0.####}:{z.Najwiekszy.SrodekCzola.Lng:0.####}"));
+        if (podpis == podpisRadaru) return;
+        podpisRadaru = podpis;
+        if (aktywny || Trasa is not null) _ = PrzeliczBezpiecznieAsync();
+    }
+
     private void PoZmianiePozycji()
     {
         if (alerty.Pozycja is not { } p) return;
@@ -515,6 +532,7 @@ public sealed class KorytarzService : IDisposable
         ocenianie.Odswiezono -= PoOdswiezeniuZgloszen;
         kolejka.Zmiana -= PoZmianieKolejki;
         alerty.Zmiana -= PoZmianiePozycji;
+        radar.Zmiana -= PoZmianieRadaru;
     }
 
     private sealed record OdczytGps(double Lat, double Lng, int? Dokladnosc);

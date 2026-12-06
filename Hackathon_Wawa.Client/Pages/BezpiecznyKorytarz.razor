@@ -5,6 +5,7 @@
 @inject KolejkaOfflineService Kolejka
 @inject IJSRuntime JS
 @inject IConfiguration Konfiguracja
+@inject RadarService Radar
 @implements IDisposable
 
 <PageTitle>Bezpieczny korytarz – Tarcza</PageTitle>
@@ -392,6 +393,33 @@
         Alerty.Zmiana += Odswiez;
         Kolejka.Zmiana += ZmianaPolaczenia;
         await Korytarz.AktywujAsync();
+    }
+
+    // Z wyprzedzającego alertu radaru: start z Twojej pozycji, cel poza stożkiem predykcji
+    // (stożek 60 min jest strefą do ominięcia – trasa wyprowadza z niego najkrótszą drogą).
+    // Parametry, a nie inicjalizacja: przycisk w alercie działa też, gdy już jesteś na tej stronie.
+    [SupplyParameterFromQuery(Name = "ucieczka")] public int? Ucieczka { get; set; }
+
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+
+    private string? obsluzonaUcieczka;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Ucieczka != 1 || Nav.Uri == obsluzonaUcieczka) return;
+        obsluzonaUcieczka = Nav.Uri;
+        await UcieczkaAsync();
+    }
+
+    private async Task UcieczkaAsync()
+    {
+        await Radar.InicjalizujAsync();
+        if (Radar.PozycjaUzytkownika is not { } ty) return;   // bez lokalizacji: użytkownik wskaże start sam
+        Korytarz.UstawStart(new PunktGeo(ty.Lat, ty.Lng), zGps: Alerty.Pozycja is not null);
+        string powod = Radar.Alert is { } a
+            ? $"Wyprzedzająca ewakuacja: {a.Zjawisko.Typ.Nazwa().ToLowerInvariant()} może tu dotrzeć za ok. {a.MinutyDoDotarcia} min – trasa wyprowadza poza stożek predykcji."
+            : "Trasa ucieczki poza stożek predykcji radaru.";
+        await Korytarz.WyznaczAsync(null, powod);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

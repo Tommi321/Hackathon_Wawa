@@ -3,6 +3,7 @@
 @inject KolejkaOfflineService Kolejka
 @inject Ocenianie Ocenianie
 @inject AlertyService Alerty
+@inject RadarService Radar
 @inject NavigationManager Nav
 @implements IDisposable
 
@@ -26,6 +27,7 @@
             </div>
         </header>
         <main class="content" id="tresc-glowna" tabindex="-1">
+        <AlertRadaru />
         <BanerAlertu />
 
         @if (!Kolejka.Online)
@@ -87,6 +89,7 @@
         await Sesja.InicjalizujAsync();
         await Kolejka.InicjalizujAsync();
         await Alerty.InicjalizujAsync();
+        await Radar.InicjalizujAsync();
     }
 
     private void ZmianaStrony(object? sender, LocationChangedEventArgs args) => Odswiez();
