@@ -16,6 +16,8 @@ using Scalar.AspNetCore;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
+builder.Services.AddSingleton<AndroidSmsGateway>();
+builder.Services.AddHostedService<SmsAlerts>();
 builder.Services.AddMemoryCache();
 builder.Services.AddHttpClient("IMGW", http =>
 {
@@ -144,10 +146,13 @@ if (clientIndex is not null && !File.Exists(clientIndex))
 
 var app = builder.Build();
 // Uruchamiaj migracje, gdy konfiguracja danej instancji na to zezwala.
-if (app.Configuration.GetValue<bool>("Database:InitializeSchema"))
+
 {
     using var scope = app.Services.CreateScope();
-    scope.ServiceProvider.GetRequiredService<ReportDbContext>().Database.Migrate();
+    var db = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+    if (app.Configuration.GetValue<bool>("Database:InitializeSchema"))
+        db.Database.Migrate();
+    await SeedDemoReports(scope.ServiceProvider, reset: false);
 }
 
 if (app.Environment.IsDevelopment())
@@ -193,6 +198,11 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapPost("/api/demo/reset", async (HttpContext context) =>
+{
+    await SeedDemoReports(context.RequestServices, reset: true);
+    return Results.NoContent();
+});
 app.MapGet("/api/health", async (ReportDbContext reports, AppDbContext users, CancellationToken cancellationToken) =>
 {
     try
@@ -213,3 +223,41 @@ if (clientIndex is not null)
         : Results.File(clientIndex, "text/html; charset=utf-8"));
 }
 app.Run();
+
+static async Task SeedDemoReports(IServiceProvider services, bool reset)
+{
+    var db = services.GetRequiredService<ReportDbContext>();
+    await using var transaction = await db.Database.BeginTransactionAsync();
+    if (reset)
+    {
+        await db.Database.ExecuteSqlRawAsync("""
+            DELETE FROM ReportDecisions;
+            DELETE FROM SmsAlertReceipts;
+            DELETE FROM ClientVoteReceipts;
+            DELETE FROM ClientAbuseReports;
+            DELETE FROM ClientVotes;
+            DELETE FROM StoredReportImages;
+            DELETE FROM StoredReports;
+            """);
+    }
+    if (!await db.StoredReports.AnyAsync())
+    {
+        var reports = services.GetRequiredService<SqliteReportService>();
+        (int Category, double Lat, double Lng, string Description)[] incidents =
+        [
+            (1, 52.2302, 21.0116, "Kolizja na rondzie Dmowskiego. Dwa auta blokują prawy pas."),
+            (2, 52.2521, 21.0350, "Pożar kontenera przy ulicy Okrzei na Pradze."),
+            (6, 52.2458, 21.0406, "Po ulewie woda zalega na jezdni przy wejściu na Stadion Narodowy."),
+            (7, 52.2380, 20.9661, "Brak prądu w kilku budynkach przy ulicy Płockiej."),
+            (9, 52.2679, 20.9858, "Złamany konar blokuje alejkę w parku Żeromskiego."),
+            (11, 52.1910, 21.0253, "Głęboki ubytek w jezdni przy ulicy Puławskiej na Mokotowie.")
+        ];
+        foreach (var incident in incidents)
+            await reports.CreateAsync(Guid.NewGuid(), new Hackathon_Wawa.Shared.Dtos.CreateReportRequest
+            {
+                CategoryId = incident.Category, Latitude = incident.Lat, Longitude = incident.Lng,
+                Description = incident.Description
+            });
+    }
+    await transaction.CommitAsync();
+}

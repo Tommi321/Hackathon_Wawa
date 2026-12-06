@@ -49,7 +49,7 @@ public sealed class KorytarzService : IDisposable
     private string? podpisRadaru;
 
     public KorytarzService(Ocenianie ocenianie, KolejkaOfflineService kolejka, AlertyService alerty,
-        PogodaService pogoda, PunktyOfflineService punkty, IJSRuntime js, IConfiguration konfiguracja, NavigationManager nawigacja,
+        PogodaService pogoda, PunktyOfflineService punkty, IJSRuntime js, IConfiguration konfiguracja, Uri adresApi,
         SesjaService sesja, RadarService radar)
     {
         this.ocenianie = ocenianie;
@@ -61,11 +61,8 @@ public sealed class KorytarzService : IDisposable
         this.js = js;
         this.radar = radar;
 
-        var adres = konfiguracja["Korytarz:AdresApi"];
-        if (string.IsNullOrWhiteSpace(adres) && konfiguracja["Dane:Tryb"] == "Api")
-            adres = konfiguracja["Dane:AdresApi"] ?? nawigacja.BaseUri;
-        if (!string.IsNullOrWhiteSpace(adres))
-            api = new HttpClient { BaseAddress = new Uri(adres), Timeout = TimeSpan.FromSeconds(20) };
+        if (konfiguracja["Dane:Tryb"] == "Api")
+            api = new HttpClient { BaseAddress = adresApi, Timeout = TimeSpan.FromSeconds(20) };
 
         ocenianie.Odswiezono += PoOdswiezeniuZgloszen;
         kolejka.Zmiana += PoZmianieKolejki;
