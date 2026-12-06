@@ -20,5 +20,6 @@ public sealed record GeoPoint(double Lat, double Lon)
 
 public sealed record CorridorPoi(string Id, string Name, string Kind, GeoPoint Location);
 public sealed record WindReading(double SpeedKmh, double FromDegrees);
-public sealed record HazardZone(Guid Id, string Kind, DateTime ExpiresAt, bool WindUnavailable, double[][] Ring);
+public sealed record HazardZone(Guid Id, string Kind, DateTime ExpiresAt, bool WindUnavailable, double[][] Ring,
+    GeoPoint Location, int? ReportId = null, bool Confirmed = false);
 public sealed record CorridorRoute(CorridorPoi Destination, IReadOnlyList<GeoPoint> Shape, double DistanceMeters);

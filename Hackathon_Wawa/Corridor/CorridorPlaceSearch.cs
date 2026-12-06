@@ -2,10 +2,11 @@ using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Hackathon_Wawa.Api.Corridor;
 
-public sealed class CorridorPlaceSearch(HttpClient http, IConfiguration config)
+public sealed class CorridorPlaceSearch(HttpClient http, IConfiguration config, IMemoryCache cache)
 {
     public async Task<List<CorridorPoi>> SearchAsync(string query, JsonElement pack, CancellationToken cancellationToken)
     {
@@ -27,30 +28,50 @@ public sealed class CorridorPlaceSearch(HttpClient http, IConfiguration config)
             }
         }
 
-        if (matches.Count > 0 || !Uri.TryCreate(config["Corridor:GeocoderSearchUrl"], UriKind.Absolute, out var endpoint) ||
+        if (query.Length < 3 || !Uri.TryCreate(config["Corridor:PhotonSearchUrl"], UriKind.Absolute, out var endpoint) ||
             !(endpoint.Scheme == "https" || endpoint.Scheme == "http" && endpoint.IsLoopback))
             return matches.Take(5).ToList();
 
         var box = pack.GetProperty("bbox").EnumerateArray().Select(value => value.GetRawText()).ToArray();
+        var cacheKey = ("photon", endpoint, query.ToUpperInvariant(), string.Join(",", box));
+        if (cache.TryGetValue(cacheKey, out CorridorPoi[]? cached) && cached is not null)
+            return cached.Concat(matches).Take(5).ToList();
+
         var url = QueryHelpers.AddQueryString(endpoint.AbsoluteUri, new Dictionary<string, string?>
         {
             ["q"] = query,
-            ["format"] = "jsonv2",
-            ["limit"] = "5",
-            ["bounded"] = "1",
-            ["viewbox"] = string.Join(",", box[0], box[3], box[2], box[1])
+            ["limit"] = "6",
+            ["bbox"] = string.Join(",", box)
         });
-        var response = await http.GetFromJsonAsync<JsonElement>(url, cancellationToken);
-        foreach (var item in response.EnumerateArray())
+        var addressMatches = new List<CorridorPoi>();
+        try
         {
-            if (!double.TryParse(item.GetProperty("lat").GetString(), CultureInfo.InvariantCulture, out var lat) ||
-                !double.TryParse(item.GetProperty("lon").GetString(), CultureInfo.InvariantCulture, out var lon))
-                continue;
+            var response = await http.GetFromJsonAsync<JsonElement>(url, cancellationToken);
+            foreach (var feature in response.GetProperty("features").EnumerateArray())
+            {
+                var location = GeoPoint.Read(feature.GetProperty("geometry").GetProperty("coordinates"));
+                if (!CorridorMapData.Contains(pack, location))
+                    continue;
 
-            var location = new GeoPoint(lat, lon);
-            if (CorridorMapData.Contains(pack, location))
-                matches.Add(new($"address-{matches.Count}", item.GetProperty("display_name").GetString()!, "place", location));
+                var p = feature.GetProperty("properties");
+                var street = string.Join(" ", new[] { Value(p, "street"), Value(p, "housenumber") }
+                    .Where(part => !string.IsNullOrWhiteSpace(part)));
+                var label = string.Join(", ", new[] { Value(p, "name"), street, Value(p, "district"), Value(p, "city") }
+                    .Where(part => !string.IsNullOrWhiteSpace(part)).Distinct(StringComparer.OrdinalIgnoreCase));
+                if (label.Length > 0 && !addressMatches.Any(place => place.Name == label && place.Location.DistanceTo(location) < 70))
+                    addressMatches.Add(new($"photon-{addressMatches.Count}", label, "place", location));
+            }
+            cache.Set(cacheKey, addressMatches.ToArray(), TimeSpan.FromMinutes(10));
         }
-        return matches;
+        catch (Exception error) when (error is HttpRequestException or JsonException or KeyNotFoundException ||
+                                      error is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            if (matches.Count == 0)
+                throw;
+        }
+        return addressMatches.Concat(matches).Take(5).ToList();
     }
+
+    private static string? Value(JsonElement properties, string key) =>
+        properties.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 }
