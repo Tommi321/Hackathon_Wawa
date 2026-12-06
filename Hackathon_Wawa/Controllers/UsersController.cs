@@ -45,7 +45,7 @@ public class UsersController : ControllerBase
             UserId = user.UserId,
             Username = user.Username,
             Email = user.Email,
-            IsVerified = user.IsVerified,
+            IsVerified = user.HasVerifiedIdentity,
             TrustScore = user.TrustScore
         });
     }

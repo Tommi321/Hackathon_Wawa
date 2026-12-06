@@ -1,5 +1,6 @@
 @page "/zglos"
 @inject Ocenianie Ocenianie
+@inject IDaneService Dane
 @inject SesjaService Sesja
 @inject KolejkaOfflineService Kolejka
 @inject MediaLokalne MediaLokalne
@@ -10,14 +11,13 @@
 
 <PageTitle>Zgłoś zagrożenie – Tarcza</PageTitle>
 
-<header class="naglowek-strony">
-    <div>
+<header class="dashboard-intro workspace-page-intro">
+    <div class="dashboard-intro-copy">
+        <p class="dashboard-kicker"><i class="bi bi-megaphone" aria-hidden="true"></i> Zgłoszenia</p>
         <h1>Zgłoś zagrożenie</h1>
-        <p class="podtytul">
-            Kilka kliknięć: co się dzieje, czy ktoś jest w niebezpieczeństwie i gdzie.
-            Działa też bez internetu – zgłoszenie zapisze się w telefonie, a pilne możesz wysłać SMS-em.
-        </p>
+        <p>Wybierz kategorię, wskaż miejsce i opisz to, co widzisz. Zgłoszenie możesz przygotować także bez internetu.</p>
     </div>
+    <a class="dashboard-locate" href="tel:112"><i class="bi bi-telephone" aria-hidden="true"></i> W nagłym wypadku dzwoń 112</a>
 </header>
 
 @if (kategorie is null)
@@ -46,13 +46,16 @@ else
                         Wyślemy je automatycznie, gdy wróci internet (zdjęcia po tekście).
                         @if (op.Zgloszenie?.ZagrozenieZycia == Odpowiedz.Tak)
                         {
-                            <strong>Ktoś jest w zagrożeniu życia – dzwoń 112, a zgłoszenie wyślij też SMS-em.</strong>
+                            <strong>Ktoś jest w zagrożeniu życia – dzwoń pod 112.</strong>
                         }
                     </span>
                     <div class="komunikat-akcje">
+                        @if (Dane.BramkaSmsDemo)
+                        {
                         <button type="button" class="btn-t btn-t-maly" @onclick="() => oknoSms = op">
                             <i class="bi bi-chat-dots"></i> @(op.WyslanoSms ? "Wysłano SMS – pokaż ponownie" : "Wyślij SMS-em (bez internetu)")
                         </button>
+                        }
                         <a href="moje" class="btn-t-jasny btn-t-maly"><i class="bi bi-inboxes"></i> Moje zgłoszenia</a>
                     </div>
                     @* Bez internetu telefon nadal dzwoni – podpowiadamy właściwą służbę *@

@@ -35,5 +35,5 @@ public class CurrentUserService : ICurrentUserService
 
     public bool IsVerified =>
         User?.Identity?.IsAuthenticated == true &&
-        User?.FindFirst("is_verified")?.Value == "true";
+        User?.FindFirst("identity_verified")?.Value == "true";
 }

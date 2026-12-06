@@ -29,7 +29,14 @@ public class SesjaService(IDaneService dane, PamiecLokalna pamiec, Tozsamosc toz
     private async Task WczytajAsync()
     {
         var id = await pamiec.WczytajAsync<int?>(Klucz) ?? 1;
-        await UstawAsync(id);
+        try
+        {
+            await UstawAsync(id);
+        }
+        catch (HttpRequestException) when (dane is ApiDaneService)
+        {
+            // The public map can still start while the API is unavailable.
+        }
     }
 
     public async Task ZalogujJakoAsync(int id)

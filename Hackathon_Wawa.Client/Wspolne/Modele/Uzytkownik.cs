@@ -6,6 +6,8 @@ public class Uzytkownik
     public int Id { get; set; }
 
     public string Nick { get; set; } = "";
+    public string? AdresEmail { get; set; }
+    public bool EmailPotwierdzony { get; set; }
 
     public Rola Rola { get; set; } = Rola.Mieszkaniec;
 

@@ -1,0 +1,62 @@
+@page "/rozwoj"
+
+<PageTitle>Plan rozwoju – Tarcza</PageTitle>
+
+<header class="dashboard-intro roadmap-intro">
+    <div class="dashboard-intro-copy">
+        <p class="dashboard-kicker"><i class="bi bi-grid" aria-hidden="true"></i> Tarcza</p>
+        <h1>Plan rozwoju</h1>
+        <p>Funkcje, które chcemy dodać do mapy, zgłoszeń i alertów.</p>
+    </div>
+    <a class="dashboard-locate" href=""><i class="bi bi-map" aria-hidden="true"></i> Wróć do mapy</a>
+</header>
+
+<section class="roadmap-section" aria-labelledby="roadmap-title">
+    <div class="roadmap-heading">
+        <div>
+            <h2 id="roadmap-title">Planowane funkcje</h2>
+            <p>Te funkcje są w planie i nie są jeszcze dostępne w aplikacji.</p>
+        </div>
+        <div class="roadmap-filters" role="group" aria-label="Obszar rozwoju">
+            @foreach (var obszar in Obszary)
+            {
+                <button type="button" class="chip @(wybranyObszar == obszar ? "wlaczony" : "")"
+                        aria-pressed="@(wybranyObszar == obszar)" @onclick="() => wybranyObszar = obszar">@obszar</button>
+            }
+        </div>
+    </div>
+
+    <div class="roadmap-grid">
+        @foreach (var funkcja in Funkcje.Where(f => wybranyObszar == "Wszystkie" || f.Obszar == wybranyObszar))
+        {
+            <article class="roadmap-card" @key="funkcja.Nazwa">
+                <div class="roadmap-card-top">
+                    <span class="roadmap-icon"><i class="bi @funkcja.Ikona" aria-hidden="true"></i></span>
+                    <span>@funkcja.Obszar</span>
+                </div>
+                <h3>@funkcja.Nazwa</h3>
+                <p>@funkcja.Opis</p>
+            </article>
+        }
+    </div>
+</section>
+
+@code {
+    private static readonly string[] Obszary = ["Wszystkie", "Mapa", "Alerty", "Społeczność"];
+    private string wybranyObszar = "Wszystkie";
+
+    private sealed record Funkcja(string Nazwa, string Obszar, string Ikona, string Opis);
+
+    private static readonly Funkcja[] Funkcje =
+    [
+        new("Warstwy mapy", "Mapa", "bi-layers", "Punkty pomocy, utrudnienia drogowe i komunikaty instytucji na osobnych warstwach."),
+        new("Historia zdarzeń", "Mapa", "bi-clock-history", "Przegląd zmian zgłoszeń oraz archiwum zdarzeń widoczne na osi czasu."),
+        new("Mapa bez internetu", "Mapa", "bi-cloud-download", "Pobieranie wybranych obszarów mapy na urządzenie przed utratą połączenia."),
+        new("Obserwowane obszary", "Alerty", "bi-bookmark-heart", "Zapisywanie miejsc i promieni, dla których chcesz otrzymywać ostrzeżenia."),
+        new("Alerty push i SMS", "Alerty", "bi-bell", "Powiadomienia o ważnych zdarzeniach także wtedy, gdy aplikacja jest zamknięta."),
+        new("Komunikaty instytucji", "Alerty", "bi-broadcast", "Sprawdzone komunikaty pogodowe i miejskie z oznaczeniem źródła i czasu."),
+        new("Weryfikacja tożsamości", "Społeczność", "bi-person-check", "Potwierdzenie tożsamości przez zewnętrznego dostawcę, np. mObywatel lub bank."),
+        new("Panel moderacji", "Społeczność", "bi-shield-check", "Kolejka nadużyć, decyzje moderatorów i historia zmian zgłoszenia."),
+        new("Łączenie zgłoszeń", "Społeczność", "bi-diagram-3", "Grupowanie relacji różnych osób opisujących to samo zdarzenie.")
+    ];
+}

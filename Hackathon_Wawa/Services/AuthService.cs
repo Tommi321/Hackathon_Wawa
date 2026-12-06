@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Hackathon_Wawa.Api.Data;
@@ -43,7 +44,14 @@ public class AuthService
             .HashPassword(user, request.Password);
 
         _context.Users.Add(user);
-        await _context.SaveChangesAsync();
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateException error) when (error.InnerException is SqliteException { SqliteExtendedErrorCode: 2067 })
+        {
+            throw new InvalidOperationException("Użytkownik z tym adresem email już istnieje.", error);
+        }
 
         return user;
     }
@@ -83,21 +91,4 @@ public class AuthService
         return user;
     }
 
-    // Symulacja weryfikacji tożsamości
-    public async Task<User?> VerifyIdentityAsync(Guid userId)
-    {
-        var user = await _context.Users
-            .FirstOrDefaultAsync(u => u.UserId == userId);
-
-        if (user == null)
-        {
-            return null;
-        }
-
-        user.IsVerified = true;
-
-        await _context.SaveChangesAsync();
-
-        return user;
-    }
 }

@@ -27,7 +27,7 @@ public class TokenService
             UserId = user.UserId,
             Username = user.Username,
             Email = user.Email,
-            IsVerified = user.IsVerified,
+            IsVerified = user.HasVerifiedIdentity,
             TrustScore = user.TrustScore,
             ExpiresAt = expiresAt,
             Message = message
@@ -48,8 +48,9 @@ public class TokenService
 
             new Claim("username", user.Username),
 
-            new Claim("is_verified",
-                user.IsVerified ? "true" : "false"),
+            new Claim("email_confirmed", user.EmailConfirmed ? "true" : "false"),
+            new Claim("identity_verified",
+                user.HasVerifiedIdentity ? "true" : "false"),
 
             new Claim(JwtRegisteredClaimNames.Jti,
                 Guid.NewGuid().ToString())

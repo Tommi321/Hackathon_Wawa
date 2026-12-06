@@ -1,0 +1,272 @@
+@page "/logowanie"
+@page "/rejestracja"
+@page "/potwierdz-email"
+@inject IDaneService Dane
+@inject SesjaService Sesja
+@inject KolejkaOfflineService Kolejka
+@inject NavigationManager Nav
+@implements IDisposable
+
+<PageTitle>@(Aktywacja ? "Potwierdzenie e-maila" : Rejestracja ? "Rejestracja" : "Logowanie") – Tarcza</PageTitle>
+
+<div class="auth-shell">
+    <aside class="auth-brand">
+        <span class="auth-mark"><i class="bi bi-shield-fill-check" aria-hidden="true"></i></span>
+        <span class="auth-name">Tarcza</span>
+        <h2>Zgłoszenia w Twojej okolicy</h2>
+        <p>Dodawaj zgłoszenia o zagrożeniach, potwierdzaj informacje i sprawdzaj historię swoich zgłoszeń.</p>
+        <NavLink href="" class="auth-map"><i class="bi bi-arrow-left" aria-hidden="true"></i> Wróć do mapy</NavLink>
+    </aside>
+
+    <section class="auth-card" aria-labelledby="auth-heading">
+        @if (Dane is not ApiDaneService api)
+        {
+            <h1 id="auth-heading">Konto</h1>
+            <p>W trybie demonstracyjnym wybierz użytkownika w menu aplikacji.</p>
+        }
+        else if (Sesja.Aktualny is { } uzytkownik)
+        {
+            @if (!uzytkownik.EmailPotwierdzony)
+            {
+                @if (Aktywacja)
+                {
+                    <h1 id="auth-heading">Potwierdź adres e-mail</h1>
+                    <p class="auth-description">Wpisz kod potwierdzający adres <strong>@uzytkownik.AdresEmail</strong>.</p>
+                    <form class="auth-form" @onsubmit="() => PotwierdzEmailAsync(api)" @onsubmit:preventDefault>
+                        <div class="auth-field">
+                            <label for="auth-code">Kod potwierdzający</label>
+                            <input id="auth-code" name="code" autocomplete="one-time-code" maxlength="12"
+                                   required @bind="kodEmail" @bind:event="oninput" />
+                        </div>
+                        <button class="auth-primary" type="submit" disabled="@zajety">Potwierdź adres e-mail</button>
+                        <button class="auth-secondary" type="button" disabled="@zajety" @onclick="() => PonowKodAsync(api)">
+                            Wyślij nowy kod
+                        </button>
+                    </form>
+                }
+                else
+                {
+                    <h1 id="auth-heading">Konto czeka na aktywację</h1>
+                    <p class="auth-description">Potwierdź adres <strong>@uzytkownik.AdresEmail</strong>, aby dokończyć rejestrację.</p>
+                    <div class="auth-account-actions">
+                        <NavLink class="auth-primary" href="potwierdz-email">Przejdź do aktywacji konta</NavLink>
+                    </div>
+                }
+            }
+            else
+            {
+                <h1 id="auth-heading">Twoje konto</h1>
+                <p class="auth-session" role="status"><i class="bi bi-person-check-fill" aria-hidden="true"></i>
+                    Jesteś zalogowany jako <strong>@uzytkownik.Nick</strong>.
+                </p>
+                @if (!uzytkownik.TozsamoscPotwierdzona)
+                {
+                    <h2 class="auth-step">Potwierdź tożsamość</h2>
+                    <p class="auth-description">Dodawanie i ocenianie zgłoszeń wymaga potwierdzenia tożsamości przez mObywatel lub bank. Ta usługa nie jest jeszcze podłączona.</p>
+                }
+            }
+            <div class="auth-account-actions mt-3">
+                @if (uzytkownik.EmailPotwierdzony)
+                {
+                    <NavLink class="auth-primary" href="moje">Moje zgłoszenia <i class="bi bi-arrow-right" aria-hidden="true"></i></NavLink>
+                }
+                <button class="auth-secondary" type="button" disabled="@zajety"
+                        @onclick="() => WrocDoLogowaniaAsync(api)">@(uzytkownik.EmailPotwierdzony ? "Wyloguj się" : "Wróć do logowania")</button>
+            </div>
+        }
+        else if (Aktywacja)
+        {
+            <h1 id="auth-heading">Potwierdzenie adresu e-mail</h1>
+            <p class="auth-description">Zaloguj się, aby wznowić aktywację rozpoczętego konta.</p>
+            <div class="auth-account-actions">
+                <NavLink class="auth-primary" href="logowanie">Przejdź do logowania</NavLink>
+            </div>
+        }
+        else
+        {
+            <nav class="auth-tabs" aria-label="Dostęp do konta">
+                <NavLink href="logowanie" Match="NavLinkMatch.All">Logowanie</NavLink>
+                <NavLink href="rejestracja" Match="NavLinkMatch.All">Rejestracja</NavLink>
+            </nav>
+            <h1 id="auth-heading">@(Rejestracja ? "Utwórz konto" : "Zaloguj się")</h1>
+            <p class="auth-description">@(Rejestracja
+                ? "Dołącz do społeczności Tarczy i dodaj swoje pierwsze zgłoszenie."
+                : "Zaloguj się, aby zarządzać swoimi zgłoszeniami.")</p>
+            <form class="auth-form" @onsubmit="() => WyslijAsync(api)" @onsubmit:preventDefault>
+                @if (Rejestracja)
+                {
+                    <div class="auth-field">
+                        <label for="auth-name">Nazwa użytkownika</label>
+                        <input id="auth-name" name="display-name" autocomplete="nickname" minlength="3" maxlength="30"
+                               required @bind="nazwa" @bind:event="oninput" />
+                    </div>
+                }
+                <div class="auth-field">
+                    <label for="auth-email">Adres e-mail</label>
+                    <input id="auth-email" name="email" type="email" autocomplete="username" required @bind="email" @bind:event="oninput" />
+                </div>
+                <div class="auth-field">
+                    <label for="auth-password">Hasło</label>
+                    <div class="auth-password">
+                        <input id="auth-password" name="password" type="@(pokazHaslo ? "text" : "password")"
+                               autocomplete="@(Rejestracja ? "new-password" : "current-password")"
+                               minlength="@(Rejestracja ? 8 : null)" maxlength="100" required @bind="haslo" @bind:event="oninput"
+                               aria-describedby="@(Rejestracja ? "auth-password-help" : null)" />
+                        <button type="button" class="auth-toggle" aria-pressed="@pokazHaslo"
+                                @onclick="() => pokazHaslo = !pokazHaslo">@(pokazHaslo ? "Ukryj" : "Pokaż")</button>
+                    </div>
+                    @if (Rejestracja)
+                    {
+                        <small id="auth-password-help">Co najmniej 8 znaków.</small>
+                    }
+                </div>
+                @if (Rejestracja)
+                {
+                    <div class="auth-field">
+                        <label for="auth-repeat">Powtórz hasło</label>
+                        <div class="auth-password">
+                            <input id="auth-repeat" name="password-confirmation" type="@(pokazPowtorzenie ? "text" : "password")"
+                                   autocomplete="new-password" maxlength="100" required
+                                   @bind="powtorzoneHaslo" @bind:event="oninput" />
+                            <button type="button" class="auth-toggle" aria-pressed="@pokazPowtorzenie" aria-controls="auth-repeat"
+                                    @onclick="() => pokazPowtorzenie = !pokazPowtorzenie">@(pokazPowtorzenie ? "Ukryj" : "Pokaż")</button>
+                        </div>
+                    </div>
+                }
+                @if (blad is not null)
+                {
+                    <p class="auth-error" role="alert">@blad</p>
+                }
+                <button class="auth-primary" type="submit" disabled="@zajety">
+                    @(zajety ? "Proszę czekać…" : Rejestracja ? "Utwórz konto" : "Zaloguj się")
+                    <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                </button>
+            </form>
+            <p class="auth-switch">
+                @(Rejestracja ? "Masz już konto?" : "Nie masz jeszcze konta?")
+                <NavLink href="@(Rejestracja ? "logowanie" : "rejestracja")">@(Rejestracja ? "Zaloguj się" : "Zarejestruj się")</NavLink>
+            </p>
+        }
+        @if (komunikat is not null)
+        {
+            <p class="auth-notice" role="status">@komunikat</p>
+        }
+        @if (Sesja.Aktualny is not null && blad is not null)
+        {
+            <p class="auth-error" role="alert">@blad</p>
+        }
+    </section>
+</div>
+
+@code {
+    private string email = "";
+    private string haslo = "";
+    private string powtorzoneHaslo = "";
+    private string nazwa = "";
+    private string? blad;
+    private bool zajety;
+    private bool pokazHaslo;
+    private bool pokazPowtorzenie;
+    private string kodEmail = "";
+    private string? komunikat;
+    private string BiezacaStrona => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].TrimEnd('/');
+    private bool Rejestracja => BiezacaStrona == "rejestracja";
+    private bool Aktywacja => BiezacaStrona == "potwierdz-email";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Nav.LocationChanged += ZmienTryb;
+        Sesja.Zmiana += Odswiez;
+        await Sesja.InicjalizujAsync();
+    }
+
+    private Task WyslijAsync(ApiDaneService api)
+    {
+        if (Rejestracja && haslo != powtorzoneHaslo)
+        {
+            blad = "Wpisane hasła różnią się.";
+            return Task.CompletedTask;
+        }
+
+        return WykonajAsync(async () =>
+        {
+            var rejestracja = Rejestracja;
+            komunikat = await api.UwierzytelnijAsync(email.Trim(), haslo, rejestracja ? nazwa.Trim() : null);
+            if (rejestracja)
+                Nav.NavigateTo("potwierdz-email", replace: true);
+        });
+    }
+
+    private Task PotwierdzEmailAsync(ApiDaneService api) => WykonajAsync(async () =>
+    {
+        await api.PotwierdzEmailAsync(kodEmail.Trim());
+        kodEmail = "";
+        email = Sesja.Aktualny?.AdresEmail ?? email;
+        await api.WylogujAsync();
+        komunikat = "Adres e-mail został potwierdzony. Zaloguj się, aby kontynuować.";
+        Nav.NavigateTo("logowanie", replace: true);
+    });
+
+    private Task WrocDoLogowaniaAsync(ApiDaneService api) => WykonajAsync(async () =>
+    {
+        await api.WylogujAsync();
+        Nav.NavigateTo("logowanie", replace: true);
+    });
+
+    private Task PonowKodAsync(ApiDaneService api) => WykonajAsync(async () =>
+    {
+        komunikat = await api.PonowKodEmailAsync();
+    });
+
+    private void ResetUjawnieniaHasel()
+    {
+        pokazHaslo = false;
+        pokazPowtorzenie = false;
+    }
+
+    private async Task WykonajAsync(Func<Task> akcja)
+    {
+        if (zajety)
+            return;
+
+        zajety = true;
+        komunikat = null;
+        blad = null;
+        try
+        {
+            await akcja();
+            haslo = powtorzoneHaslo = "";
+            ResetUjawnieniaHasel();
+            await Sesja.OdswiezAsync();
+            await Kolejka.PrzetworzAsync();
+        }
+        catch (HttpRequestException)
+        {
+            blad = "Nie udało się połączyć z serwerem. Spróbuj ponownie.";
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException)
+        {
+            blad = ex.Message;
+        }
+        finally
+        {
+            zajety = false;
+        }
+    }
+
+    private void ZmienTryb(object? sender, LocationChangedEventArgs args)
+    {
+        blad = null;
+        haslo = powtorzoneHaslo = "";
+        ResetUjawnieniaHasel();
+        Odswiez();
+    }
+
+    private void Odswiez() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Nav.LocationChanged -= ZmienTryb;
+        Sesja.Zmiana -= Odswiez;
+    }
+}

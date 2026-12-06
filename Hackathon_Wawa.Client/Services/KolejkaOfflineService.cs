@@ -48,9 +48,9 @@ public class Operacja
 // 3. Brak odpowiedzi → ponowienie z rosnącym odstępem (backoff), co 15 s i po powrocie do aplikacji.
 // 4. Operację usuwamy dopiero po ACK serwera; ponowna wysyłka nie robi duplikatu (IdLokalne).
 // Do demo jest przełącznik "Symuluj brak sieci".
-public class KolejkaOfflineService(IJSRuntime js, IDaneService dane, PamiecLokalna pamiec, PowiadomieniaService komunikaty) : IDisposable
+public class KolejkaOfflineService(IJSRuntime js, IDaneService dane, PamiecLokalna pamiec, PowiadomieniaService komunikaty, Tozsamosc tozsamosc) : IDisposable
 {
-    private const string Klucz = "tarcza-kolejka-v2";
+    private string Klucz => dane is ApiDaneService ? "tarcza-kolejka-api" : "tarcza-kolejka-v2";
     private DotNetObjectReference<KolejkaOfflineService>? _uchwyt;
     private Task? _inicjalizacja;
     private bool _przegladarkaOnline = true;
@@ -237,6 +237,8 @@ public class KolejkaOfflineService(IJSRuntime js, IDaneService dane, PamiecLokal
                 var op = Operacje
                     .Where(o => o.Status is StatusOperacji.Lokalna or StatusOperacji.Oczekuje)
                     .Where(o => teraz || o.NastepnaProba is null || o.NastepnaProba <= DateTime.UtcNow)
+                    .Where(o => dane is not ApiDaneService ||
+                        (tozsamosc.Uzytkownik is { TozsamoscPotwierdzona: true } u && u.Id == o.UzytkownikId))
                     .Where(GotowaZaleznosc)
                     .OrderBy(o => o.Priorytet)
                     .ThenBy(o => o.Utworzono)

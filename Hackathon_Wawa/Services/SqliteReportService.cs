@@ -1,0 +1,93 @@
+using Hackathon_Wawa.Api.Data;
+using Hackathon_Wawa.Api.Models;
+using Hackathon_Wawa.Shared.Dtos;
+using Microsoft.EntityFrameworkCore;
+
+namespace Hackathon_Wawa.Api.Services;
+
+public class SqliteReportService(ReportDbContext db) : IReportService
+{
+    private static readonly List<CategoryDto> Categories =
+    [
+        new() { Id = 1, Name = "Wypadek", IconKey = "car-crash", DefaultTtlMinutes = 60 },
+        new() { Id = 2, Name = "Pożar", IconKey = "fire", DefaultTtlMinutes = 90 },
+        new() { Id = 3, Name = "Utrudnienia drogowe", IconKey = "roadblock", DefaultTtlMinutes = 120 },
+        new() { Id = 4, Name = "Zagrożenie pogodowe", IconKey = "storm", DefaultTtlMinutes = 180 }
+    ];
+
+    public Task<List<CategoryDto>> GetCategoriesAsync() => Task.FromResult(Categories.ToList());
+
+    public async Task<List<ReportDto>> GetActiveReportsAsync()
+    {
+        var reports = await db.StoredReports.AsNoTracking()
+            .Where(report => report.ExpiresAt > DateTime.UtcNow)
+            .ToListAsync();
+        return reports.Select(ToDto).ToList();
+    }
+
+    public async Task<ReportDto?> CreateReportAsync(CreateReportRequest request)
+    {
+        var report = await CreateAsync(Guid.NewGuid(), request);
+        return report is null ? null : ToDto(report);
+    }
+
+    public async Task<StoredReport?> CreateAsync(Guid publicId, CreateReportRequest request, int? authorId = null)
+    {
+        var category = Categories.Find(category => category.Id == request.CategoryId);
+        if (category is null)
+            return null;
+
+        var now = DateTime.UtcNow;
+        var expires = now.AddMinutes(category.DefaultTtlMinutes);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO StoredReports (PublicId, AuthorId, CategoryId, Latitude, Longitude, Description, PhotoUrl,
+                CreatedAt, UpdatedAt, ExpiresAt, ConfirmationsCount, DenialsCount)
+            VALUES ({publicId}, {authorId}, {request.CategoryId}, {request.Latitude}, {request.Longitude},
+                {request.Description}, {request.PhotoUrl}, {now}, {now}, {expires}, 1, 0)
+            ON CONFLICT (PublicId) DO NOTHING
+            """);
+
+        return await db.StoredReports.AsNoTracking().SingleAsync(report => report.PublicId == publicId);
+    }
+
+    public async Task<ReportDto?> VoteAsync(Guid reportId, bool isConfirmed)
+    {
+        var now = DateTime.UtcNow;
+        var minutes = isConfirmed ? 15 : -15;
+        var confirmations = isConfirmed ? 1 : 0;
+        var denials = isConfirmed ? 0 : 1;
+        var affected = await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE StoredReports
+            SET ConfirmationsCount = ConfirmationsCount + {confirmations},
+                DenialsCount = DenialsCount + {denials},
+                ExpiresAt = strftime('%Y-%m-%d %H:%M:%f', ExpiresAt, printf('%+d minutes', {minutes})),
+                UpdatedAt = {now}
+            WHERE PublicId = {reportId}
+            """);
+
+        if (affected == 0)
+            return null;
+
+        return ToDto(await db.StoredReports.AsNoTracking().SingleAsync(report => report.PublicId == reportId));
+    }
+
+    private static ReportDto ToDto(StoredReport report)
+    {
+        var category = Categories.Single(category => category.Id == report.CategoryId);
+        return new ReportDto
+        {
+            Id = report.PublicId,
+            CategoryId = report.CategoryId,
+            CategoryName = category.Name,
+            IconKey = category.IconKey,
+            Latitude = report.Latitude,
+            Longitude = report.Longitude,
+            Description = report.Description,
+            PhotoUrl = report.PhotoUrl,
+            CreatedAt = DateTime.SpecifyKind(report.CreatedAt, DateTimeKind.Utc),
+            ExpiresAt = DateTime.SpecifyKind(report.ExpiresAt, DateTimeKind.Utc),
+            ConfirmationsCount = report.ConfirmationsCount,
+            DenialsCount = report.DenialsCount
+        };
+    }
+}

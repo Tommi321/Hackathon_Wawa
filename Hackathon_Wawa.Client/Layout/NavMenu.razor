@@ -1,4 +1,5 @@
-﻿@inject SesjaService Sesja
+@inject SesjaService Sesja
+@inject IDaneService Dane
 @inject KolejkaOfflineService Kolejka
 @implements IDisposable
 
@@ -23,8 +24,11 @@
             <span class="menu-licznik" title="Czeka na wysłanie">@Kolejka.Oczekujace.Count</span>
         }
     </NavLink>
+    <NavLink class="menu-link" href="rozwoj">
+        <i class="bi bi-grid" aria-hidden="true"></i> Plan rozwoju
+    </NavLink>
     <NavLink class="menu-link" href="konto">
-        <i class="bi bi-phone-vibrate"></i> Konto i alerty SMS
+        <i class="bi bi-phone-vibrate"></i> Ustawienia konta
     </NavLink>
     @if (Sesja.CzyModerator)
     {
@@ -36,12 +40,25 @@
 
 <div class="sidebar-dol">
     <StatusPolaczenia />
-    <PanelDemo />
+    @if (Dane is ApiDaneService)
+    {
+        <NavLink class="menu-link" href="@(Sesja.Aktualny is { EmailPotwierdzony: false } ? "potwierdz-email" : "logowanie")">
+            @if (Sesja.Aktualny is { EmailPotwierdzony: true } uzytkownik)
+            {
+                <i class="bi bi-person-circle" aria-hidden="true"></i> <span class="workspace-account"><strong>@uzytkownik.Nick</strong><small>Zalogowano</small></span>
+            }
+            else
+            {
+                <i class="bi bi-person-circle" aria-hidden="true"></i> <span>@(Sesja.Aktualny is null ? "Logowanie i rejestracja" : "Dokończ aktywację konta")</span>
+            }
+        </NavLink>
+    }
+    else
+    {
+        <PanelDemo />
+    }
     <PrzelacznikMotywu />
-    <p class="sidebar-stopka">
-        W zagrożeniu życia dzwoń <strong>112</strong>.<br />
-        Tarcza nie zastępuje służb ani oficjalnych ostrzeżeń (np. Alert RCB).
-    </p>
+    <a class="workspace-help" href="tel:112"><i class="bi bi-telephone-fill" aria-hidden="true"></i><span>Numer alarmowy</span><strong>112</strong></a>
 </div>
 
 @code {

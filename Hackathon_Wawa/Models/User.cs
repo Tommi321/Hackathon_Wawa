@@ -14,5 +14,12 @@ public class User
 
     public bool IsVerified { get; set; } = false;
 
+    public bool EmailConfirmed { get; set; }
+    public string? EmailCodeHash { get; set; }
+    public DateTime? EmailCodeExpiresAt { get; set; }
+    public DateTime? EmailCodeSentAt { get; set; }
+    public string? IdentityProvider { get; set; }
+    public bool HasVerifiedIdentity => EmailConfirmed && IsVerified && !string.IsNullOrEmpty(IdentityProvider);
+
     public int TrustScore { get; set; } = 0;
 }

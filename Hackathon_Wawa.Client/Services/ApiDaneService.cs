@@ -37,7 +37,25 @@ public class ApiDaneService(HttpClient http, PamiecLokalna pamiec, Tozsamosc toz
         PobierzListeAsync<ObiektKrytyczny>(KontraktApi.Obiekty, "tarcza-cache-obiekty");
 
     public Task<List<Uzytkownik>> PobierzUzytkownikowAsync() =>
-        PobierzListeAsync<Uzytkownik>(KontraktApi.Uzytkownicy, "tarcza-cache-uzytkownicy");
+        PobierzAktualnegoUzytkownikaAsync();
+
+    private async Task<List<Uzytkownik>> PobierzAktualnegoUzytkownikaAsync()
+    {
+        await WczytajSesjeAsync();
+        if (tozsamosc.Token is null)
+            return new();
+
+        Naglowki();
+        using var odpowiedz = await http.GetAsync(KontraktApi.Uzytkownicy);
+        if (odpowiedz.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
+            await WylogujAsync();
+            return new();
+        }
+
+        odpowiedz.EnsureSuccessStatusCode();
+        return await odpowiedz.Content.ReadFromJsonAsync<List<Uzytkownik>>(Json) ?? new();
+    }
 
     public async Task<List<Zgloszenie>> PobierzZgloszeniaAsync()
     {
@@ -46,13 +64,7 @@ public class ApiDaneService(HttpClient http, PamiecLokalna pamiec, Tozsamosc toz
         try
         {
             Naglowki();
-            // Delta: od najnowszej znanej zmiany (czas SERWERA, nie zegar telefonu)
-            DateTime? od = _zgloszenia is { Count: > 0 } ? _zgloszenia.Max(z => z.DataAktualizacji).AddMinutes(-1) : null;
-            var zmienione = await http.GetFromJsonAsync<List<Zgloszenie>>(KontraktApi.ZgloszeniaOd(od), Json) ?? new();
-
-            var wszystkie = (_zgloszenia ?? new()).ToDictionary(z => z.Id);
-            foreach (var z in zmienione) wszystkie[z.Id] = z;
-            _zgloszenia = wszystkie.Values.ToList();
+            _zgloszenia = await http.GetFromJsonAsync<List<Zgloszenie>>(KontraktApi.Zgloszenia, Json) ?? new();
             DaneZ = DateTime.UtcNow;
 
             await pamiec.ZapiszAsync(KluczZgloszen, _zgloszenia);
@@ -135,6 +147,95 @@ public class ApiDaneService(HttpClient http, PamiecLokalna pamiec, Tozsamosc toz
         return (await odpowiedz.Content.ReadFromJsonAsync<PanelModeracji>(Json))!;
     }
 
+    private const string KluczSesji = "tarcza-sesja";
+    private bool sesjaWczytana;
+
+    public async Task<string?> UwierzytelnijAsync(string email, string password, string? username)
+    {
+        var adres = username is null ? "api/auth/login" : "api/auth/register";
+        using var odpowiedz = await http.PostAsJsonAsync(adres, new { email, password, username }, Json);
+        await SprawdzAsync(odpowiedz);
+        var sesja = await OdczytajTokenAsync(odpowiedz);
+        await ZapiszSesjeAsync(sesja);
+        return sesja.Message;
+    }
+
+    public async Task PotwierdzEmailAsync(string code)
+    {
+        Naglowki();
+        using var odpowiedz = await http.PostAsJsonAsync("api/auth/email/confirm", new { code }, Json);
+        await SprawdzAsync(odpowiedz);
+    }
+
+    public async Task<string?> PonowKodEmailAsync()
+    {
+        var wynik = await WyslijAsync<KomunikatApi>(HttpMethod.Post, "api/auth/email/resend", new { });
+        return wynik.Message;
+    }
+
+    private sealed record KomunikatApi(string? Message);
+
+    public async Task WylogujAsync()
+    {
+        sesjaWczytana = true;
+        tozsamosc.Token = null;
+        tozsamosc.Uzytkownik = null;
+        http.DefaultRequestHeaders.Authorization = null;
+        try
+        {
+            await js.InvokeVoidAsync("sessionStorage.removeItem", KluczSesji);
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    private async Task WczytajSesjeAsync()
+    {
+        if (sesjaWczytana)
+            return;
+
+        sesjaWczytana = true;
+        try
+        {
+            var json = await js.InvokeAsync<string?>("sessionStorage.getItem", KluczSesji);
+            if (json is null)
+                return;
+
+            var sesja = JsonSerializer.Deserialize<TokenApi>(json, Json);
+            if (sesja is not null && sesja.ExpiresAt > DateTimeOffset.UtcNow)
+                tozsamosc.Token = sesja.Token;
+            else
+                await WylogujAsync();
+        }
+        catch (Exception ex) when (ex is JSException or JsonException)
+        {
+        }
+    }
+
+    private async Task ZapiszSesjeAsync(TokenApi sesja)
+    {
+        sesjaWczytana = true;
+        tozsamosc.Token = sesja.Token;
+        try
+        {
+            await js.InvokeVoidAsync("sessionStorage.setItem", KluczSesji, JsonSerializer.Serialize(sesja, Json));
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    private static async Task<TokenApi> OdczytajTokenAsync(HttpResponseMessage odpowiedz)
+    {
+        var sesja = await odpowiedz.Content.ReadFromJsonAsync<TokenApi>(Json);
+        return sesja is { Token.Length: > 0 }
+            ? sesja
+            : throw new InvalidOperationException("Serwer nie zwrócił sesji logowania.");
+    }
+
+    private sealed record TokenApi(string Token, DateTimeOffset ExpiresAt, string? Message);
+
     // ---------- Konto ----------
 
     public async Task<KontoUzytkownika> PobierzKontoAsync()
@@ -188,7 +289,7 @@ public class ApiDaneService(HttpClient http, PamiecLokalna pamiec, Tozsamosc toz
     {
         Naglowki();
         using var zadanie = new HttpRequestMessage(metoda, adres) { Content = JsonContent.Create(tresc, options: Json) };
-        var odpowiedz = await http.SendAsync(zadanie);
+        using var odpowiedz = await http.SendAsync(zadanie);
         await SprawdzAsync(odpowiedz);
         return (await odpowiedz.Content.ReadFromJsonAsync<T>(Json))!;
     }
@@ -213,7 +314,7 @@ public class ApiDaneService(HttpClient http, PamiecLokalna pamiec, Tozsamosc toz
     {
         if (odpowiedz.IsSuccessStatusCode) return;
 
-        var tresc = await odpowiedz.Content.ReadAsStringAsync();
+        var tresc = await OdczytajKomunikatAsync(odpowiedz);
         switch (odpowiedz.StatusCode)
         {
             case HttpStatusCode.Conflict:
@@ -227,6 +328,36 @@ public class ApiDaneService(HttpClient http, PamiecLokalna pamiec, Tozsamosc toz
                 odpowiedz.EnsureSuccessStatusCode();
                 break;
         }
+    }
+
+    private static async Task<string> OdczytajKomunikatAsync(HttpResponseMessage odpowiedz)
+    {
+        var tekst = await odpowiedz.Content.ReadAsStringAsync();
+        if (odpowiedz.Content.Headers.ContentType?.MediaType?.EndsWith("json", StringComparison.OrdinalIgnoreCase) != true)
+            return odpowiedz.Content.Headers.ContentType?.MediaType == "text/plain" ? tekst : "";
+
+        try
+        {
+            using var json = JsonDocument.Parse(tekst);
+            var dane = json.RootElement;
+            if (dane.ValueKind == JsonValueKind.String)
+                return dane.GetString() ?? "";
+            if (dane.ValueKind != JsonValueKind.Object)
+                return "";
+            if (dane.TryGetProperty("message", out var komunikat) && komunikat.ValueKind == JsonValueKind.String)
+                return komunikat.GetString() ?? "";
+            if (dane.TryGetProperty("errors", out var bledy) && bledy.ValueKind == JsonValueKind.Object)
+                return string.Join(" ", bledy.EnumerateObject()
+                    .Where(pole => pole.Value.ValueKind == JsonValueKind.Array)
+                    .SelectMany(pole => pole.Value.EnumerateArray())
+                    .Where(blad => blad.ValueKind == JsonValueKind.String)
+                    .Select(blad => blad.GetString()));
+        }
+        catch (JsonException)
+        {
+        }
+
+        return "";
     }
 
     private class OdpowiedzJs

@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+using Hackathon_Wawa.Api.Data;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using Hackathon_Wawa.Api.Services;
@@ -12,13 +14,15 @@ public class AuthController : ControllerBase
 {
     private readonly AuthService _authService;
     private readonly TokenService _tokenService;
+    private readonly EmailConfirmationService _emailConfirmation;
 
     public AuthController(
         AuthService authService,
-        TokenService tokenService)
+        TokenService tokenService, EmailConfirmationService emailConfirmation)
     {
         _authService = authService;
         _tokenService = tokenService;
+        _emailConfirmation = emailConfirmation;
     }
 
     // Rejestracja użytkownika
@@ -28,11 +32,15 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> Register(
         RegisterRequest request)
     {
+        if (request.Username.Trim().Length < 3)
+            return BadRequest(new { message = "Nazwa użytkownika musi mieć co najmniej 3 znaki." });
+
         try
         {
             var user = await _authService.RegisterAsync(request);
 
-            return StatusCode(201, _tokenService.CreateResponse(user));
+            var message = await _emailConfirmation.SendAsync(user);
+            return StatusCode(201, _tokenService.CreateResponse(user, message));
         }
         catch (InvalidOperationException ex)
         {
@@ -60,28 +68,29 @@ public class AuthController : ControllerBase
         return Ok(_tokenService.CreateResponse(user));
     }
 
-    // Symulacja weryfikacji tożsamości
-    [Authorize]
-    [HttpPost("verify")]
-    [ProducesResponseType<AuthResponse>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> VerifyIdentity(
-        [FromServices] ICurrentUserService currentUser,
-        [FromServices] IWebHostEnvironment environment)
+    [Authorize("AccountSession")]
+    [HttpPost("email/resend")]
+    public async Task<IActionResult> ResendEmail([FromServices] AppDbContext db, [FromServices] ICurrentUserService currentUser)
     {
-        if (!environment.IsDevelopment())
-        {
+        var user = await db.Users.FindAsync(currentUser.UserId);
+        if (user is null)
             return NotFound();
-        }
+        if (user.EmailConfirmed)
+            return Conflict(new { message = "Adres e-mail jest już potwierdzony." });
 
-        var user = await _authService
-            .VerifyIdentityAsync(currentUser.UserId);
-
-        if (user == null)
-        {
-            return NotFound();
-        }
-
-        return Ok(_tokenService.CreateResponse(user,
-            "Tożsamość została zweryfikowana (Mock)."));
+        return Ok(new { message = await _emailConfirmation.SendAsync(user) });
     }
+
+    [Authorize("AccountSession")]
+    [HttpPost("email/confirm")]
+    public async Task<IActionResult> ConfirmEmail(EmailCodeRequest request, [FromServices] ICurrentUserService currentUser)
+    {
+        if (!await _emailConfirmation.ConfirmAsync(currentUser.UserId, request.Code))
+            return BadRequest(new { message = "Kod jest nieprawidłowy, wykorzystany lub wygasł." });
+
+        return NoContent();
+    }
+
+    public record EmailCodeRequest([Required, RegularExpression("^[0-9a-fA-F]{12}$",
+        ErrorMessage = "Wpisz 12-znakowy kod z wiadomości.")] string Code);
 }

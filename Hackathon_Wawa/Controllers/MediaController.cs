@@ -7,7 +7,7 @@ namespace Hackathon_Wawa.Api.Controllers;
 
 [ApiController]
 [Route("api/media")]
-[Authorize]
+[Authorize("VerifiedOnly")]
 public class MediaController : ControllerBase
 {
     private readonly FileStorageService _fileStorageService;

@@ -1,17 +1,31 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
 @inject SesjaService Sesja
 @inject KolejkaOfflineService Kolejka
 @inject Ocenianie Ocenianie
 @inject AlertyService Alerty
+@inject NavigationManager Nav
 @implements IDisposable
 
 @* Szkielet każdej strony: menu po lewej, treść po prawej. @Body to aktualna strona. *@
+<a class="skip-main" href="#tresc-glowna">Przejdź do treści</a>
 <div class="app">
     <aside class="sidebar">
         <NavMenu />
     </aside>
 
-    <main class="content">
+    <div class="workspace">
+        <header class="workspace-top">
+            <nav class="workspace-path" aria-label="Położenie w aplikacji">
+                <a href=""><i class="bi bi-shield-fill-check" aria-hidden="true"></i> Tarcza</a>
+                <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                <span aria-current="page">@NazwaStrony</span>
+            </nav>
+            <div class="workspace-actions">
+                <NavLink class="workspace-roadmap" href="rozwoj"><i class="bi bi-grid" aria-hidden="true"></i> Plan rozwoju</NavLink>
+                <a class="workspace-emergency" href="tel:112"><i class="bi bi-telephone-fill" aria-hidden="true"></i> <span>Alarmowy</span> 112</a>
+            </div>
+        </header>
+        <main class="content" id="tresc-glowna" tabindex="-1">
         <BanerAlertu />
 
         @if (!Kolejka.Online)
@@ -29,7 +43,7 @@
                         <span>Nie ma jeszcze zapisanych danych.</span>
                     }
                     <span>
-                        Zgłoszenia zapiszą się w telefonie i wyślą same. Pilne możesz wysłać SMS-em.
+                        Zgłoszenia z kolejki zostaną wysłane po powrocie połączenia.
                         Alerty zbliżeniowe działają dalej (GPS nie potrzebuje internetu).
                     </span>
                 </div>
@@ -40,10 +54,10 @@
 
         <footer class="stopka">
             <i class="bi bi-telephone-fill" aria-hidden="true"></i>
-            W zagrożeniu życia dzwoń <strong>112</strong>. Tarcza to społeczna mapa bezpieczeństwa – nie zastępuje
-            służb ratunkowych ani oficjalnych ostrzeżeń (np. Alert RCB). Brak zgłoszeń ≠ bezpiecznie.
+            W zagrożeniu życia dzwoń pod <a href="tel:112">112</a>. Zgłoszenia społecznościowe nie zastępują komunikatów służb.
         </footer>
-    </main>
+        </main>
+    </div>
 </div>
 
 <DolnyPasek />
@@ -51,8 +65,21 @@
 <TelefonSms />
 
 @code {
+    private string NazwaStrony => Nav.ToBaseRelativePath(Nav.Uri).Split('/', '?', '#')[0] switch
+    {
+        "zglos" => "Nowe zgłoszenie",
+        "zgloszenia" => "Szczegóły zgłoszenia",
+        "moje" => "Moje zgłoszenia",
+        "konto" or "logowanie" or "rejestracja" or "potwierdz-email" => "Konto",
+        "weryfikacja" => "Weryfikacja",
+        "moderacja" => "Moderacja",
+        "rozwoj" => "Plan rozwoju",
+        _ => "Mapa zagrożeń"
+    };
+
     protected override async Task OnInitializedAsync()
     {
+        Nav.LocationChanged += ZmianaStrony;
         Kolejka.Zmiana += Odswiez;
         Sesja.Zmiana += Odswiez;
         Ocenianie.Odswiezono += Odswiez;
@@ -61,10 +88,13 @@
         await Alerty.InicjalizujAsync();
     }
 
+    private void ZmianaStrony(object? sender, LocationChangedEventArgs args) => Odswiez();
+
     private void Odswiez() => InvokeAsync(StateHasChanged);
 
     public void Dispose()
     {
+        Nav.LocationChanged -= ZmianaStrony;
         Kolejka.Zmiana -= Odswiez;
         Sesja.Zmiana -= Odswiez;
         Ocenianie.Odswiezono -= Odswiez;

@@ -6,7 +6,16 @@
 @inject IJSRuntime JS
 @implements IAsyncDisposable
 
-<div id="@id" class="mapa" style="height: @Wysokosc" role="region" aria-label="Mapa stref zagrożeń"></div>
+<div class="map-viewport">
+    <div id="@id" class="mapa" style="height: @Wysokosc" role="region" aria-label="Mapa stref zagrożeń"></div>
+    @if (niedostepna)
+    {
+        <div class="map-unavailable" role="status">
+            <i class="bi bi-map" aria-hidden="true"></i>
+            <p>Nie udało się uruchomić mapy. Zgłoszenia nadal możesz sprawdzić na liście.</p>
+        </div>
+    }
+</div>
 
 @code {
     [Parameter] public List<ZgloszenieWidok> Zgloszenia { get; set; } = new();
@@ -19,6 +28,7 @@
 
     private readonly string id = "mapa-" + Guid.NewGuid().ToString("N");
     private bool gotowa;
+    private bool niedostepna;
     private string? wyslanyPodpis;
     private Pozycja? wyslanaPozycja;
     private bool wyslanoPozycje;
@@ -31,8 +41,12 @@
         {
             if (firstRender)
             {
-                await JS.InvokeVoidAsync("tarcza.pokazMape", id);
-                gotowa = true;
+                gotowa = await JS.InvokeAsync<bool>("tarcza.pokazMape", id);
+                if (!gotowa)
+                {
+                    niedostepna = true;
+                    StateHasChanged();
+                }
             }
             if (!gotowa) return;
 

@@ -144,7 +144,7 @@ window.tarcza = (function () {
     function pokazMape(id) {
         usunMape(id);
         const element = document.getElementById(id);
-        if (!element || !window.L) return;
+        if (!element || !window.L) return false;
 
         const mapa = L.map(element, { scrollWheelZoom: false }).setView(centrum, 12);
         dodajKafelki(mapa);
@@ -160,6 +160,7 @@ window.tarcza = (function () {
         };
         mapa.on('click', function (e) { pokazDymekW(m, e.latlng); });
         mapy[id] = m;
+        return true;
     }
 
     // strefy: [{ id, lat, lng, promien, poziom, status, statusNazwa, pewnosc, ikona, kategoria, opis, aktualizacja, otwarte, pomoc, przyblizona, ostrzezenie }]
@@ -253,7 +254,7 @@ window.tarcza = (function () {
     function wybierzMiejsce(id, dotnet, lat, lng) {
         usunMape(id);
         const element = document.getElementById(id);
-        if (!element || !window.L) return;
+        if (!element || !window.L) return false;
 
         const wybrano = lat !== 0 || lng !== 0;
         const mapa = L.map(element).setView(wybrano ? [lat, lng] : centrum, wybrano ? 16 : 12);
@@ -269,6 +270,7 @@ window.tarcza = (function () {
         });
 
         mapy[id] = m;
+        return true;
     }
 
     function ustawZnacznik(m, lat, lng, dokladnosc, przesun) {

@@ -6,21 +6,25 @@
 @inject IJSRuntime JS
 @implements IDisposable
 
-<PageTitle>Konto i alerty SMS – Tarcza</PageTitle>
+<PageTitle>Ustawienia konta – Tarcza</PageTitle>
 
-<header class="naglowek-strony">
-    <div>
-        <h1>Konto i alerty SMS</h1>
-        <p class="podtytul">
-            Przy klęsce żywiołowej internet często pada pierwszy, a sieć komórkowa działa dłużej.
-            Dlatego poważne, potwierdzone zagrożenia w Twojej okolicy wyślemy też SMS-em.
-        </p>
+<header class="dashboard-intro workspace-page-intro">
+    <div class="dashboard-intro-copy">
+        <p class="dashboard-kicker"><i class="bi bi-person-circle" aria-hidden="true"></i> Konto</p>
+        <h1>Ustawienia konta</h1>
+        <p>Sprawdź status konta i ustawienia powiadomień na tym urządzeniu.</p>
     </div>
+    @if (Dane is ApiDaneService)
+    {
+        <a class="dashboard-locate" href="@(Sesja.Aktualny is { EmailPotwierdzony: false } ? "potwierdz-email" : "logowanie")">
+            <i class="bi bi-person" aria-hidden="true"></i> @(Sesja.Aktualny is null ? "Zaloguj się" : "Dostęp do konta")
+        </a>
+    }
 </header>
 
 @if (Sesja.Aktualny is not { } ja)
 {
-    <Ladowanie />
+    <div class="dashboard-notice"><i class="bi bi-person-circle" aria-hidden="true"></i><span>Zaloguj się, aby zobaczyć ustawienia konta.</span></div>
 }
 else
 {
@@ -42,7 +46,13 @@ else
                 <p class="cichy mb-0">Bez potwierdzenia możesz oglądać mapę i dostawać alerty, ale nie możesz zgłaszać ani oceniać.</p>
             }
         </div>
-        @if (ja.TozsamoscPotwierdzona)
+        @if (Dane is ApiDaneService)
+        {
+            <a class="btn-t-jasny" href="@(ja.EmailPotwierdzony ? "logowanie" : "potwierdz-email")">
+                <i class="bi bi-person-check" aria-hidden="true"></i> Status konta
+            </a>
+        }
+        else if (ja.TozsamoscPotwierdzona)
         {
             <a class="btn-t-jasny" href="weryfikacja?ponownie=true"><i class="bi bi-arrow-repeat"></i> Potwierdź ponownie</a>
         }
@@ -54,6 +64,16 @@ else
 
     <div class="row g-4">
         <div class="col-lg-6">
+            @if (Dane is ApiDaneService)
+            {
+                <section class="panel">
+                    <h2><i class="bi bi-bell" aria-hidden="true"></i> Alerty SMS</h2>
+                    <p class="cichy">Wysyłka SMS i weryfikacja numeru są w planie rozwoju.</p>
+                    <a class="btn-t-jasny" href="rozwoj">Zobacz plan rozwoju</a>
+                </section>
+            }
+            else
+            {
             <section class="panel h-100">
                 <h2><span class="krok">1</span> Potwierdź numer telefonu</h2>
                 <p class="cichy">
@@ -123,6 +143,7 @@ else
                     <p class="cichy male mt-2">Demo: wysłane SMS-y zobaczysz po kliknięciu przycisku z ikoną telefonu na dole ekranu.</p>
                 }
             </section>
+            }
         </div>
 
         <div class="col-lg-6">
@@ -205,6 +226,9 @@ else
 
     private async Task WczytajAsync()
     {
+        if (Dane is ApiDaneService)
+            return;
+
         czekaNaKod = false;
         kodDemo = null;
         kod = "";

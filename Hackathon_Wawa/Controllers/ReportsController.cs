@@ -4,6 +4,7 @@ using Hackathon_Wawa.Api.Services;
 using Hackathon_Wawa.Shared.Dtos;
 
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 
 
 
@@ -31,6 +32,7 @@ public class ReportsController(IReportService reportService) : ControllerBase
 
 
 
+    [Authorize("VerifiedOnly")]
     [HttpPost]
 
     public async Task<ActionResult<ReportDto>> Create(CreateReportRequest request)
@@ -49,6 +51,7 @@ public class ReportsController(IReportService reportService) : ControllerBase
 
 
 
+    [Authorize("VerifiedOnly")]
     [HttpPost("{id:guid}/vote")]
 
     public async Task<ActionResult<ReportDto>> Vote(Guid id, VoteRequest request)
